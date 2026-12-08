@@ -1,9 +1,9 @@
-// Cloudflare 배포 설정 — 이 폴더의 파일을 그대로 올리는 정적 사이트 (서버 코드 없음)
+// Cloudflare 배포 설정 — public 폴더의 파일을 그대로 올리는 정적 사이트 (서버 코드 없음)
 {
   "name": "koelsa-union",
   "compatibility_date": "2026-01-01",
   "assets": {
-    "directory": "./",
+    "directory": "./public",
     "not_found_handling": "404-page"
   }
 }
