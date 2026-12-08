@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="여비 청구">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{
   --bg:#edf0f4; --paper:#ffffff; --ink:#17202d; --muted:#5d6777; --line:#d4dae3; --soft:#f3f5f8;
@@ -90,6 +91,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);min-height
 .thumb button{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
 .map{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--soft)}
 .map svg{display:block;width:100%;height:auto}
+.lmap{height:220px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--soft);z-index:0}
 .km{font-size:26px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
 .sum{border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .sum .l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 13px;border-bottom:1px solid var(--line);font-size:15px}

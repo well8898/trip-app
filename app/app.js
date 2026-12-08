@@ -145,6 +145,27 @@ async function findRoute(l) {
     if (!l.kmEdited) l.km = r.km;
   } catch (e) { delete S.routeCache[key]; l.kakaoKm = null; l.path = null; l.routeErr = e.message; }
 }
+// 진짜 지도 (Leaflet + OpenStreetMap, 키 없음). 못 불러오면 선만 그린 그림(mapSvg)
+let leafletP = null;
+const loadLeaflet = () => leafletP || (leafletP = new Promise((ok, no) => {
+  const sc = document.createElement('script');
+  sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+  sc.onload = () => (window.L ? ok(window.L) : no(new Error('leaflet'))); sc.onerror = () => { leafletP = null; no(new Error('leaflet')); };
+  document.head.append(sc);
+}));
+async function drawMap(el, path) {
+  try {
+    const L = await loadLeaflet();
+    if (!el.isConnected) return;
+    const map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    L.polyline(path, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(map);
+    const line = L.polyline(path, { color: '#1d4ed8', weight: 5 }).addTo(map);
+    L.circleMarker(path[0], { radius: 8, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).addTo(map).bindTooltip('출발');
+    L.circleMarker(path[path.length - 1], { radius: 8, color: '#fff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 }).addTo(map).bindTooltip('도착');
+    map.fitBounds(line.getBounds(), { padding: [18, 18] });
+  } catch (_) { el.outerHTML = mapSvg(path); }
+}
 function mapSvg(path) {
   if (!path || path.length < 2) return '';
   const la = path.map(p => p[0]), lo = path.map(p => p[1]);
@@ -248,7 +269,7 @@ function legScreen(l, i) {
   const kk = l.kakaoKm;
   const head = `<h2>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</h2><p class="sub">${esc(tl(t))}${l.waypoint ? ' · 들른 곳 ' + esc(l.waypoint) : ''}</p>`;
   const route = l.routeErr ? `<div class="note bad">길찾기를 못 했어요: ${esc(l.routeErr)}<br>출발지·도착지를 정확한 주소나 장소 이름으로 고치거나, 실제 거리를 적고 경로 캡처를 올려 주세요.</div>`
-    : kk == null ? `<div class="note">길찾기 중…</div>` : mapSvg(l.path) + `<div class="card"><span class="k">카카오 길찾기 (추천 경로)</span><span><span class="km">${kk}km</span>${t === CAR ? ' · 유류비 ' + won(Math.round(num(l.km) * (S.trip.fuelRate || 307))) : ''}</span></div>`;
+    : kk == null ? `<div class="note">길찾기 중…</div>` : (l.path && l.path.length > 1 ? `<div class="lmap" id="lmap" role="img" aria-label="길찾기 경로 지도"></div>` : '') + `<div class="card"><span class="k">카카오 길찾기 (추천 경로)</span><span><span class="km">${kk}km</span>${t === CAR ? ' · 유류비 ' + won(Math.round(num(l.km) * (S.trip.fuelRate || 307))) : ''}</span></div>`;
   const kmBox = `${ch('kmok' + i, [['맞아요', '길찾기 거리가 맞아요'], ['달라요', '다르게 갔어요', '실제 거리와 길찾기(네비) 캡처를 받아요']], '', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
     ${l.routeErr || l.kmEdited ? `<label class="field"><span>실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}`;
   const proof = proofNeeded(l) ? `<div class="field"><span>경로 증빙 (네비·지도 캡처) — 청구서에 이 사진이 들어가요</span>
@@ -397,6 +418,7 @@ function render() {
   $('next').textContent = s.id === 'review' ? (S.busy ? '제출하는 중…' : '제출하기') : s.id === 'sign' ? '저장하기' : '다음';
   refresh();
   if ($('pad')) bindPad();
+  if ($('lmap') && S.view === 'claim') { const m = s.id.match(/^leg(\d+)$/); if (m) drawMap($('lmap'), S.f.legs[+m[1]].path); }
 }
 function refresh() {
   const flow = screens(); if (!flow.length) return;
