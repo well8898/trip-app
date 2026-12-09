@@ -154,7 +154,7 @@ export function computeRows(input, trip, opts) {
   rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)); } });
   rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
 
-  // 담당자가 정한 식수: 그 날짜 첫 구간에 그 끼니, 같은 날 다른 구간은 0끼. 사유를 적고 바꿨으면 그 값 + 기록
+  // 끼니는 직원이 고른 값. 담당자가 정한 식수와 다르면 기록만 남김 (같은 날 다른 구간은 0끼)
   const plan = opts.inner ? null : opts.plan;
   if (plan) {
     const planSeen = {};
@@ -163,8 +163,8 @@ export function computeRows(input, trip, opts) {
       if (n == null) return;
       const first = !planSeen[r.date];
       planSeen[r.date] = true;
-      if (first && r.mealReason && r.meals !== n) r.mealChange = { from: n, to: r.meals, reason: r.mealReason };
-      else r.meals = first ? n : 0;
+      if (!first) r.meals = 0;
+      else if (r.meals !== n) r.mealChange = { from: n, to: r.meals, reason: r.mealReason };
       r.meal = r.meals * RULES.MEAL_PRICE;
     });
   }
