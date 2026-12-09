@@ -109,7 +109,7 @@ document.addEventListener('click', e => {
 function newForm(from) {
   const s = today();
   return { purpose: from?.purpose || '', destination: from?.destination || '진주본사', start: from ? '' : s, end: from ? '' : s,
-    mealMode: 'all', mealAll: '', mealDays: {}, deadline: '', paste: '', match: [], copyFrom: from?.id || '' };
+    deadline: '', paste: '', match: [], copyFrom: from?.id || '' };
 }
 function tripsTab() {
   const f = S.form || (S.form = newForm());
@@ -118,17 +118,13 @@ function tripsTab() {
   const name = f.purpose && f.start ? `${f.purpose}(${md(f.start).replace(/\(.\)/, '').replace('/', '.')}${f.end && f.end !== f.start ? '~' + md(f.end).replace(/\(.\)/, '').replace('/', '.') : ''})` : '';
   return `<div class="grid">
   <section class="panel" aria-label="출장 만들기"><h2>출장 만들기</h2>
-    <div class="acts"><select class="in" id="copySel" style="flex:1"><option value="">지난 출장 복사 (대상자·식수까지)</option>${S.trips.slice(0, 40).map(t => `<option value="${t.id}" ${f.copyFrom === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+    <div class="acts"><select class="in" id="copySel" style="flex:1"><option value="">지난 출장 복사 (목적·출장지·대상자)</option>${S.trips.slice(0, 40).map(t => `<option value="${t.id}" ${f.copyFrom === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     <label class="field"><span>출장 목적</span><input class="in" id="f_purpose" list="purposes" value="${esc(f.purpose)}" placeholder="예: 임단협 교섭 역량강화 워크숍"></label>
     <datalist id="purposes">${purposes.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     <label class="field"><span>출장지 (기본 도착지)</span><input class="in" id="f_destination" list="dests" value="${esc(f.destination)}"></label>
     <datalist id="dests">${S.branches.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist>
     <div class="row2"><label class="field"><span>시작일</span><input class="in" type="date" id="f_start" value="${esc(f.start)}"></label>
       <label class="field"><span>종료일</span><input class="in" type="date" id="f_end" value="${esc(f.end)}" min="${esc(f.start)}"></label></div>
-    <div class="field"><span>식수 (참고용 · 직원이 실제 식사 횟수를 직접 선택하고, 다르면 '식수 변경'으로 표시)</span>
-      <div class="acts"><label><input type="radio" name="mm" value="all" ${f.mealMode === 'all' ? 'checked' : ''}> 날마다 같게</label><label><input type="radio" name="mm" value="day" ${f.mealMode === 'day' ? 'checked' : ''}> 날짜별로</label><label><input type="radio" name="mm" value="none" ${f.mealMode === 'none' ? 'checked' : ''}> 정하지 않음 (직원이 입력)</label></div>
-      ${f.mealMode === 'all' ? `<select class="in" id="f_mealAll" style="max-width:160px"><option value="">고르세요</option>${[0, 1, 2, 3].map(n => `<option value="${n}" ${String(f.mealAll) === String(n) ? 'selected' : ''}>하루 ${n}끼</option>`).join('')}</select>` : ''}
-      ${f.mealMode === 'day' ? `<div class="days">${dl.map(d => `<label>${md(d)}<select data-mday="${d}"><option value="">-</option>${[0, 1, 2, 3].map(n => `<option ${String(f.mealDays[d]) === String(n) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div>` : ''}</div>
     <label class="field"><span>청구 마감일 (비우면 종료일 + 14일 — 여비규정 제6조② 2주)</span><input class="in" type="date" id="f_deadline" value="${esc(f.deadline)}" style="max-width:200px"></label>
     <div class="field"><span>대상자 — 이름이나 사번을 입력하고 목록에서 고르세요. 여러 명을 쉼표로 붙여넣어도 돼요</span>
       ${pickerHtml('form', f.match)}</div>
@@ -152,6 +148,8 @@ function tripsList() {
     </table></div>
   </section>`;
 }
+// 처음 제출한 날(한국 날짜)이 마감일보다 늦으면 '기한 후 제출'
+const lateOf = (cl, dl) => { const at = (cl.history || []).find(h => h.what === '제출')?.at || cl.submitted_at; return !!at && new Date(new Date(at).getTime() + 9 * 3600e3).toISOString().slice(0, 10) > dl; };
 function detailHtml() {
   const { trip: t, people } = S.detail;
   const n = people.length, stOf = p => p.claim?.status || '미제출', st = k => people.filter(p => stOf(p) === k).length;
@@ -162,7 +160,7 @@ function detailHtml() {
   const F = S.peopleF, shown = people.filter(p => F === '전체' || (F === '확인완료' ? ['확인완료', '마감'].includes(stOf(p)) : stOf(p) === F));
   const hist = cl => (cl.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}${h.byName ? ' (' + esc(h.byName) + ')' : ''}`).join('<br>');
   return `<section class="panel" id="detail" aria-label="제출 현황"><h2>제출 현황 · ${esc(t.name)}</h2>
-    <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 식수 ${(t.trip_meals || []).map(m => (m.day ? md(m.day) + ' ' : '') + m.meals + '끼').join(', ') || '정하지 않음'} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
+    <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
     <div class="prog" aria-hidden="true"><i style="width:${pc('확인완료')};background:var(--ok)"></i><i style="width:${pc('보완요청')};background:var(--bad)"></i><i style="width:${pc('제출')};background:var(--navy)"></i></div>
     <div class="legend"><span style="--c:var(--ok)">확인완료 ${c.확인완료}</span><span style="--c:var(--bad)">보완요청 ${c.보완요청}</span><span style="--c:var(--navy)">확인 대기 ${c.제출}</span><span style="--c:var(--line)">미제출 ${c.미제출}</span><span>청구 합계 ${won(total)}원</span></div>
     <div class="acts">
@@ -180,8 +178,8 @@ function detailHtml() {
         return `<tr><td><b>${esc(p.name)}</b><br><span class="k">${esc(p.emp_no)}${p.activated ? '' : ' · 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
           <td class="n">${cl ? won(cl.totals?.total) + '원' : '-'}</td>
-          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
-            ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : cl.meal_changes ? `<br><span class="k">식수 변경: ${esc(cl.meal_changes)}</span>` : ''}
+          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : ''}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
+            ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
             <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
           <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
             ${cl.status === '제출' ? `<button type="button" class="lk2" data-ok="${cl.id}">확인완료</button>` : ''}
@@ -343,12 +341,10 @@ $('main').addEventListener('input', e => {
   if (t.id === 'impText') { S.impText = t.value; S.impRows = null; return; }
   if (!f) return;
   if (t.id?.startsWith('f_')) { f[t.id.slice(2)] = t.value; return; }
-  if (t.name === 'mm') { f.mealMode = t.value; return render(); }
-  if (t.dataset.mday) { f.mealDays[t.dataset.mday] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
   const t = e.target, f = S.form;
-  if (f && t.id?.startsWith('f_')) {   // 날짜·식수·목적을 바꾸면 출장명·날짜별 식수 다시 그림
+  if (f && t.id?.startsWith('f_')) {   // 날짜·목적을 바꾸면 출장명 다시 그림
     f[t.id.slice(2)] = t.value;
     if (t.id === 'f_start' && (!f.end || f.end < f.start)) f.end = f.start;
     return render();
@@ -364,9 +360,6 @@ $('main').addEventListener('change', async e => {
     const src = S.trips.find(x => x.id === t.value); if (!src) { S.form = newForm(); return render(); }
     const det = await run(() => api('admin.trip', { trip_id: src.id })); if (!det) return;
     S.form = newForm(src);
-    const meals = det.trip.trip_meals || [];
-    const all = meals.find(m => !m.day);
-    if (all) { S.form.mealMode = 'all'; S.form.mealAll = String(all.meals); } else if (!meals.length) S.form.mealMode = 'none';
     S.form.match = matchPaste(det.people.map(p => p.emp_no).join('\n'));
     render(); toast('복사했어요. 날짜만 고르면 돼요.'); $('f_start')?.focus();
   }
@@ -378,9 +371,8 @@ async function makeTrip() {
   if (f.match.some(x => x.hits.length > 1 && !x.pick)) return toast('같은 이름인 사람을 골라 주세요.');
   const members = f.match.filter(x => x.pick).map(x => x.pick);
   if (!members.length && !confirm('대상자 없이 출장을 만들까요? 나중에 더할 수 있어요.')) return;
-  const meals = f.mealMode === 'all' ? (f.mealAll === '' ? null : Number(f.mealAll)) : f.mealMode === 'day' ? f.mealDays : null;
   const miss = f.match.filter(x => !x.hits.length).map(x => x.raw);
-  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, meals, deadline: f.deadline || null, members: members.join('\n') }));
+  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, deadline: f.deadline || null, members: members.join('\n') }));
   if (!r) return;
   toast(`'${r.trip.name}' 만들었어요 · 대상자 ${r.added}명${miss.length ? ` · 명단에 없는 ${miss.length}명은 빠짐` : ''}`);
   S.form = newForm(); await loadTrips(); await loadDetail(r.trip.id); render();

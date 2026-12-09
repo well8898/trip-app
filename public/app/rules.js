@@ -16,14 +16,12 @@ export const RULES = {
   INNER_KM: 12,                 // 다른 시·군이라도 12km 미만이면 근무지내 (여비규정 제3조②)
   DEADLINE_DAYS: 14,            // 출장 끝난 다음 날부터 2주 안에 정산 (여비규정 제6조②)
   LODGING_PEAK: 0.3,            // 성수기 등 부득이하면 상한의 30%까지 추가 (제8조⑥)
-  LODGING_RELATIVE: 40000,      // 친지 집 숙박 1박 (별표1 비고7)
 };
 // 숙박비 상한 (별표1)
 export const LODGING_TYPES = {
   서울: { label: '서울', cap: 100000 },
   광역: { label: '광역시·제주·강원·세종', cap: 80000 },
   기타: { label: '그 밖의 지역', cap: 70000 },
-  친지: { label: '친지 집', cap: 40000 },
 };
 const METRO = ['부산', '대구', '인천', '광주', '대전', '울산', '세종', '제주', '강원'];
 const SIDO = { 서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 광주광역시: '광주', 대전광역시: '대전', 울산광역시: '울산',
@@ -55,11 +53,11 @@ export const NO_FARE = ['조합차량', '동승', '도보'];          // 운임 
 export const RECEIPT_TRANSPORTS = ['KTX', '버스', '자차'];   // 운임 영수증 필수
 export const FARE_REASONS = [
   '대중교통 이용', '도보',
-  '1. 산간오지 도서벽지 등 대중교통수단이 없어 자가용을 이용할 수 밖에 없는 경우',
-  '2. 출장경로가 매우 복잡 다양하여 대중교통을 사실상 이용할 수 없는 경우',
-  '3. 공무목적상 부득이한 심야시간대 이용 또는 긴급한 사유가 있는 경우',
-  '4. 자가용을 이용함으로써 운임이 적게 소요되는 경우',
-  '5. 하중이 무거운 수하물을 운송해야 하는 경우',
+  '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
+  '2. 출장 경로가 매우 복잡·다양하여 대중교통을 사실상 이용할 수 없는 경우',
+  '3. 공무 목적상 부득이하게 심야 시간대에 이용하거나 긴급한 사유가 있는 경우',
+  '4. 자가용을 이용하는 것이 운임이 더 적게 드는 경우',
+  '5. 무거운 짐을 운반해야 하는 경우',
   '해당없음',
 ];
 
@@ -88,7 +86,7 @@ export function mealPlan(list) {
 
 // 입력 줄 검증 + 금액 계산
 // input: [{no, date, origin, waypoint, destination, transport, km, fare, meals, mealReason, lodging, etc, daily(직접 입력, ''=자동)}]
-// trip: { start_date, end_date }, opts: { inner, innerLong, fuelRate, plan }
+// trip: { start_date, end_date }, opts: { inner, innerLong, fuelRate }
 export function computeRows(input, trip, opts) {
   const list = (Array.isArray(input) ? input : []).filter(r => r && (
     String(r.destination || '').trim() || String(r.waypoint || '').trim() || Number(r.km) || Number(r.fare) || Number(r.lodging) || Number(r.etc)));
@@ -124,15 +122,11 @@ export function computeRows(input, trip, opts) {
     };
   });
 
-  // 숙박비: 하룻밤 상한 (친지 집은 4만원 정액, 성수기 등 사유가 있으면 상한의 30%까지 더)
+  // 숙박비: 하룻밤 상한 (성수기 등 사유가 있으면 상한의 30%까지 더)
   rows.forEach(r => {
     if (!r.lodging) return;
     const n = r.no + '번째 구간(' + r.date + ') 숙박비: ';
     if (!r.lodgingType) throw new Error(n + '숙박 지역을 고르세요.');
-    if (r.lodgingType === '친지') {
-      if (!r.lodgingPlace) throw new Error(n + '친지 집에서 묵었으면 숙박지 시·군을 적으세요.');
-      r.lodging = RULES.LODGING_RELATIVE; return;
-    }
     const cap = LODGING_TYPES[r.lodgingType].cap, peak = Math.floor(cap * (1 + RULES.LODGING_PEAK));
     if (r.lodging > peak) throw new Error(n + LODGING_TYPES[r.lodgingType].label + ' 상한 ' + cap.toLocaleString('ko-KR') + '원(성수기 등 ' + peak.toLocaleString('ko-KR') + '원)을 넘을 수 없습니다.');
     if (r.lodging > cap && !r.lodgingReason) throw new Error(n + '상한 ' + cap.toLocaleString('ko-KR') + '원을 넘으면 사유(성수기 등)를 적으세요.');
@@ -154,20 +148,6 @@ export function computeRows(input, trip, opts) {
   rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)); } });
   rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
 
-  // 끼니는 직원이 고른 값. 담당자가 정한 식수와 다르면 기록만 남김 (같은 날 다른 구간은 0끼)
-  const plan = opts.inner ? null : opts.plan;
-  if (plan) {
-    const planSeen = {};
-    rows.forEach(r => {
-      const n = Object.prototype.hasOwnProperty.call(plan, r.date) ? plan[r.date] : plan['*'];
-      if (n == null) return;
-      const first = !planSeen[r.date];
-      planSeen[r.date] = true;
-      if (!first) r.meals = 0;
-      else if (r.meals !== n) r.mealChange = { from: n, to: r.meals, reason: r.mealReason };
-      r.meal = r.meals * RULES.MEAL_PRICE;
-    });
-  }
   // 하루 식비 상한
   const used = {};
   rows.forEach(r => { const u = used[r.date] || 0; r.meal = Math.max(0, Math.min(r.meal, RULES.MEAL_DAY_MAX - u)); used[r.date] = u + r.meal; });

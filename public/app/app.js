@@ -1,7 +1,7 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, LODGING_TYPES, computeRows, isMove, mealPlan, categoryCheck, lodgingTypeOf } from './rules.js';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, LODGING_TYPES, computeRows, isMove, categoryCheck, lodgingTypeOf } from './rules.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
@@ -23,11 +23,11 @@ const T_LABEL = { KTX: ['KTX·기차', '승차권·영수증 사진과 금액'],
   조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
 const tl = t => (T_LABEL[t] || [t])[0];
 const CAR_REASONS = [
-  '1. 산간오지 도서벽지 등 대중교통수단이 없어 자가용을 이용할 수 밖에 없는 경우',
-  '2. 출장경로가 매우 복잡 다양하여 대중교통을 사실상 이용할 수 없는 경우',
-  '3. 공무목적상 부득이한 심야시간대 이용 또는 긴급한 사유가 있는 경우',
-  '4. 자가용을 이용함으로써 운임이 적게 소요되는 경우',
-  '5. 하중이 무거운 수하물을 운송해야 하는 경우',
+  '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
+  '2. 출장 경로가 매우 복잡·다양하여 대중교통을 사실상 이용할 수 없는 경우',
+  '3. 공무 목적상 부득이하게 심야 시간대에 이용하거나 긴급한 사유가 있는 경우',
+  '4. 자가용을 이용하는 것이 운임이 더 적게 드는 경우',
+  '5. 무거운 짐을 운반해야 하는 경우',
 ];
 
 // ── 서버 ──
@@ -85,12 +85,11 @@ const dropDraft = id => { try { localStorage.removeItem(draftKey(id)); } catch (
 // ── 출장 → 처음 일정 (첫날 소속→출장지, 가운데 날 출장지, 마지막 날 출장지→소속) ──
 function initialForm(trip) {
   const br = S.me.branch || '', dest = trip.destination, ds = days(trip.start_date, trip.end_date);
-  const plan = mealPlan(trip.trip_meals) || {};
   const leg = (date, origin, destination) => ({ date, origin, waypoint: '', destination, transport: '', km: 0, kakaoKm: null, kmEdited: false, fare: '', etc: '', receipts: [], proof: null, routeErr: '' });
   const legs = ds.length === 1 ? [leg(ds[0], br, dest), leg(ds[0], dest, br)]
     : ds.map((d, i) => i === 0 ? leg(d, br, dest) : i === ds.length - 1 ? leg(d, dest, br) : leg(d, dest, dest));
   const dayInfo = {};
-  ds.forEach(d => { const p = Object.prototype.hasOwnProperty.call(plan, d) ? plan[d] : plan['*']; dayInfo[d] = { meals: null, plan: p ?? null, mealReason: '', lodging: '', lodgingReceipts: [], lodgingType: '', lodgingReason: '', lodgingPlace: '' }; });
+  ds.forEach(d => { dayInfo[d] = { meals: null, lodging: '', lodgingReceipts: [], lodgingType: '', lodgingReason: '', lodgingPlace: '' }; });
   return { category: '근무지외', categoryEtc: '', innerHours: '', legs, days: dayInfo, fareReason: '', planOk: null, noDouble: false,
     branch: br, bank: S.me.bank || '', account: S.me.account || '', holder: S.me.holder || S.me.name, keep: [], keptFiles: [] };
 }
@@ -109,7 +108,7 @@ function formFromClaim(trip, claim) {
   });
   const seen = {};
   claim.rows.forEach(r => { const d = f.days[r.date]; if (!d) return;
-    if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; if (r.mealChange) d.mealReason = r.mealChange.reason; d.lodging = r.lodging ? commas(r.lodging) : '';
+    if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; d.lodging = r.lodging ? commas(r.lodging) : '';
       d.lodgingType = r.lodgingType || ''; d.lodgingReason = r.lodgingReason || ''; d.lodgingPlace = r.lodgingPlace || ''; } });
   f.keptFiles = files.filter(x => x.kind === 'receipt').map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
   f.keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof).map(l => l.proof.path)];
@@ -126,7 +125,7 @@ function toRows(f) {
     const mv = moving(l);
     return { no: i + 1, date: l.date, origin: l.origin.trim(), waypoint: l.waypoint, destination: l.destination.trim(), transport: mv ? l.transport : '',
       km: mv ? num(l.km) : 0, fare: num(l.fare), etc: num(l.etc), meals: first ? d.meals : 0, mealReason: '',
-      lodging: first ? (d.lodgingType === '친지' ? RULES.LODGING_RELATIVE : num(d.lodging)) : 0,
+      lodging: first ? num(d.lodging) : 0,
       lodgingType: first ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
       needsProof: mv && l.kmEdited };
   });
@@ -134,7 +133,7 @@ function toRows(f) {
 function preview(f) {
   try {
     const inner = f.category === INNER;
-    return computeRows(toRows(f), S.trip, { inner, innerLong: f.innerHours === '4시간 이상', fuelRate: S.trip.fuelRate || 307, plan: mealPlan(S.trip.trip_meals), unionCar: false });
+    return computeRows(toRows(f), S.trip, { inner, innerLong: f.innerHours === '4시간 이상', fuelRate: S.trip.fuelRate || 307, unionCar: false });
   } catch (e) { return { error: e.message }; }
 }
 const hasCar = f => f.legs.some(l => moving(l) && l.transport === CAR);
@@ -205,6 +204,12 @@ function mapSvg(path) {
 }
 
 // ── 화면 조각 ──
+function brListHtml() {   // 소속 검색 결과
+  const q = (S.setup?.q || '').replace(/\s/g, ''); if (!q) return '';
+  const hits = S.branches.filter(b => (b.name + (b.region || '') + (b.address || '')).replace(/\s/g, '').includes(q)).slice(0, 8);
+  return `<div class="group">${hits.map(b => `<button type="button" class="gl" data-br="${esc(b.name)}"><span><b>${esc(b.name)}</b><br><span class="k">${esc(b.address || '')}</span></span><span class="st due">${b.name === S.setup.branch ? '✓ 선택됨' : '선택'}</span></button>`).join('')
+    || '<div class="gl"><span class="k">찾는 소속이 없어요. 다른 글자로 찾아 보세요.</span></div>'}</div>`;
+}
 const ch = (key, items, cls = '', cur) => `<div class="choices ${cls}">${items.map(([v, label, small]) =>
   `<button type="button" class="choice ${cls ? 'c' : ''}" data-k="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}"><span class="mk"></span><span>${esc(label ?? v)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`).join('')}</div>`;
 const placeList = () => `<datalist id="places">${[S.trip?.destination, ...S.branches.map(b => b.name)].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
@@ -218,14 +223,11 @@ function setupScreens() {
   return [
     { id: 'branch', t: '내 정보', ok: () => !!st.branch,
       body: () => {
-        const regions = [...new Set(S.branches.map(b => b.region))];
-        const region = st.region || (S.branches.find(b => b.name === st.branch) || {}).region || regions[0];
-        const list = S.branches.filter(b => b.region === region);
         const cur = S.branches.find(b => b.name === st.branch);
-        return `<h2>근무하는 소속(지역)을 골라 주세요</h2><p class="sub">출장 첫날 출발지와 마지막 날 도착지가 돼요. 바뀌면 언제든 고칠 수 있어요.</p>
-          <div class="field"><span>지역</span>${ch('region', regions.map(r => [r]), 'three', region)}</div>
-          <label class="field"><span>근무하는 소속(지역)</span><select class="in" id="brSel"><option value="">고르세요</option>${list.map(b => `<option ${b.name === st.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-          ${cur ? `<div class="card"><span class="k">주소</span><b>${esc(cur.address || '-')}</b></div>` : ''}`;
+        return `<h2>소속(지역)을 선택해 주세요</h2><p class="sub">출장 첫날 출발지와 마지막 날 도착지가 돼요. 바뀌면 언제든 수정할 수 있어요.</p>
+          <label class="field"><span>소속(지역)</span><input class="in" id="brQ" value="${esc(st.q || '')}" placeholder="지사 이름을 입력하세요 (예: 대전, 세종)" autocomplete="off" enterkeyhint="search"></label>
+          <div id="brList">${brListHtml()}</div>
+          ${cur ? `<div class="card"><span class="k">선택한 소속(지역)</span><b>${esc(cur.name)}</b><span class="k">${esc(cur.address || '')}</span></div>` : ''}`;
       } },
     { id: 'account', t: '내 정보', ok: () => st.bank.trim() && /^[\d-]{6,30}$/.test(st.account.trim()) && st.holder.trim(),
       body: () => `<h2>여비를 받을 계좌를 적어 주세요</h2><p class="sub">저장해 두고 다음부터는 확인만 해요.</p>
@@ -248,7 +250,7 @@ function claimScreens() {
     { id: 'cat', t: '구분', ok: () => APP_CATEGORIES.includes(f.category) && (f.category !== INNER || INNER_HOURS.includes(f.innerHours)) && (f.category !== '기타' || f.categoryEtc.trim()),
       why: () => f.category === INNER && !f.innerHours ? '출장 시간을 골라 주세요' : f.category === '기타' ? '기타 내용을 적어 주세요' : '구분을 골라 주세요',
       body: () => `<h2>어떤 출장이었나요?</h2><p class="sub">${esc(S.trip.name)} · ${esc(S.trip.destination)}</p>
-        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장 (대부분 이것)'], ['근무지내', '근무지내'], ['기타', '기타']], '', f.category)}
+        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장'], ['근무지내', '근무지내'], ['기타', '기타']], '', f.category)}
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
         ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
         <p class="hint" style="text-align:left">국외 출장은 앱으로 청구하지 않아요. 담당자에게 문의하세요.</p>` },
@@ -257,16 +259,16 @@ function claimScreens() {
       body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
         <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
-        <label class="field"><span>근무하는 소속(지역) — 첫날 출발지</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>소속(지역) — 첫날 출발지</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         ${f.branch !== S.me.branch ? `<div class="note warn">소속을 ${esc(S.me.branch || '(없음)')}에서 ${esc(f.branch)}(으)로 바꿔요. 담당자 화면에 '소속 변경'으로 표시돼요.</div>` : ''}` },
     { id: 'trans', t: '교통', ok: () => mv.every(([l]) => TRANSPORTS.includes(l.transport)) && (!hasCar(f) || /^[1-5]\./.test(f.fareReason)),
       why: () => mv.some(([l]) => !TRANSPORTS.includes(l.transport)) ? '구간마다 교통편을 골라 주세요' : '자가용을 이용한 사유를 골라 주세요',
       body: () => `<h2>무엇을 타고 다니셨나요?</h2><p class="sub">구간마다 골라 주세요. 첫 구간을 고르면 나머지도 같게 채워져요.</p>
         ${mv.length ? mv.map(([l, i]) => `<div class="field"><span>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</span>
-          <select class="in" data-trans="${i}"><option value="">고르세요</option>${TRANSPORTS.map(t => `<option value="${t}" ${l.transport === t ? 'selected' : ''}>${esc(tl(t))} — ${esc(T_LABEL[t][1])}</option>`).join('')}</select></div>`).join('')
+          ${ch('trans:' + i, TRANSPORTS.map(t => [t, tl(t), T_LABEL[t][1]]), 'two', l.transport)}</div>`).join('')
           : '<div class="note ok">이동한 구간이 없어요. [다음]을 누르세요.</div>'}
         ${hasCar(f) ? `<div class="field" id="carReason"><span>자가용 이용 사유 — 여비규정은 철도운임이 원칙이라 사유가 필요해요</span>
-          ${ch('fareReason', CAR_REASONS.map(r => [r, r.replace(/ 경우$/, '')]), '', f.fareReason)}</div>` : ''}` },
+          ${ch('fareReason', CAR_REASONS.map(r => [r]), '', f.fareReason)}</div>` : ''}` },
     ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) })),
     { id: 'meals', t: '식사·숙박', show: () => f.category !== INNER || nights().length > 0, ok: () => !mealsWhy(), why: () => mealsWhy(),
       body: () => mealsScreen() },
@@ -320,7 +322,6 @@ function mealsWhy() {
   if (f.category !== INNER) for (const [d, x] of Object.entries(f.days)) if (legDays.has(d) && x.meals == null) return md(d) + ' 식사 횟수를 선택해 주세요';
   for (const d of nights()) {
     const x = f.days[d];
-    if (x.lodgingType === '친지') { if (!x.lodgingPlace.trim()) return md(d) + ' 숙박한 시·군을 입력해 주세요'; continue; }
     if (!(num(x.lodging) > 0)) continue;
     if (!x.lodgingType) return md(d) + ' 숙박한 지역을 선택해 주세요';
     const cap = LODGING_TYPES[x.lodgingType].cap;
@@ -339,16 +340,14 @@ function mealsScreen() {
     ${inner ? '' : `<div class="note ok"><b>식사 횟수 세는 법</b><br>본인이 직접 비용을 낸 식사만 세어 주세요. 행사·교육·회의에서 식사를 제공받았다면 그 끼니는 빼 주세요.<br><span class="k">예) 점심은 행사에서 제공, 저녁은 직접 결제 → <b>1끼</b></span></div>`}
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d];
       if (ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
-      const cap = x.lodgingType && x.lodgingType !== '친지' ? LODGING_TYPES[x.lodgingType].cap : 0;
+      const cap = LODGING_TYPES[x.lodgingType]?.cap || 0;
       return `<div class="day"><b>${md(d)}</b>
         ${inner ? '' : `<div class="field"><span>식사 횟수</span><div class="choices four">${Array.from({ length: RULES.MAX_MEALS + 1 }, (_, n) => `<button type="button" class="choice c" data-mealset="${d}" data-n="${n}" aria-pressed="${x.meals === n}">${n ? n + '끼' : '없음'}</button>`).join('')}</div></div>`}
-        ${ns.has(d) ? `<div class="field"><span>숙박비 — 직접 결제했다면 숙박한 지역을 고르세요</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, k === '친지' ? '1박 40,000원 정액 · 영수증 불필요' : '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
-          ${x.lodgingType === '친지' ? `<label class="field"><span>숙박한 시·군 (필수)</span><input class="in" data-lplace="${d}" value="${esc(x.lodgingPlace)}" placeholder="예: 대구 수성구"></label>
-            <p class="hint" style="text-align:left">출장지가 자택과 같은 시·군이면 지급되지 않아요.</p>`
-          : x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="법인카드로 결제했다면 비워 두세요"></label>
+        ${ns.has(d) ? `<div class="field"><span>숙박비 — 직접 결제했다면 숙박한 지역을 고르세요</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
+          ${x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="직접 결제한 금액"></label>
             ${num(x.lodging) > cap ? `<label class="field"><span>상한 초과 사유 (성수기 등, 상한의 30%까지 · 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
             ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 첨부', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
-            <p class="hint" style="text-align:left">여러 명이 함께 묵고 본인이 결제하지 않았다면 비워 두세요.</p>` : `<p class="hint" style="text-align:left">조합 제공·법인카드 결제·숙박하지 않음이면 고르지 않고 넘어가세요.</p>`}` : ''}
+            <p class="hint" style="text-align:left">법인카드로 결제했거나 여러 명이 함께 묵고 본인이 결제하지 않았다면 고른 지역을 한 번 더 눌러 취소하세요.</p>` : `<p class="hint" style="text-align:left">회사(공단) 법인카드로 결제한 숙박비는 조합에 청구하는 비용이 아니에요. 조합 제공이거나 숙박하지 않았다면 고르지 않고 넘어가세요.</p>`}` : ''}
       </div>`; }).join('')}`;
 }
 const photoCount = f => f.legs.reduce((a, l) => a + l.receipts.length, 0) + Object.values(f.days).reduce((a, d) => a + d.lodgingReceipts.length, 0) + f.keptFiles.length;
@@ -418,12 +417,12 @@ function homeHtml() {
   // 카드 왼쪽 동그라미: 보완요청 !, 미제출 D-n, 확인 중 …, 확인완료 ✓
   const icon = t => { const c = t.claim;
     if (!t.closed && c?.status === '보완요청') return '<span class="ico bad" aria-hidden="true">!</span>';
-    if (!t.closed && !c) { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return `<span class="ico" aria-hidden="true">${n < 0 ? '지남' : 'D-' + n}</span>`; }
+    if (!t.closed && !c) { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return n < 0 ? '<span class="ico mute" aria-hidden="true">–</span>' : `<span class="ico" aria-hidden="true">D-${n}</span>`; }
     if (c?.status === '확인완료' || c?.status === '마감') return '<span class="ico ok" aria-hidden="true">✓</span>';
     return '<span class="ico mute" aria-hidden="true">…</span>'; };
   const status = t => { const c = t.claim;
     if (t.closed && !c) return '<span class="st">마감</span>';
-    if (!c) return `<span class="st due">미제출 · ${due(t)}</span>`;
+    if (!c) return `<span class="st ${due(t) === '마감일 지남' ? '' : 'due'}">미제출 · ${due(t)}${due(t) === '마감일 지남' ? ' (제출 가능)' : ''}</span>`;
     return { '제출': '<span class="st">제출 · 확인 중</span>', '보완요청': '<span class="st bad">보완요청</span>', '확인완료': '<span class="st">확인완료</span>', '마감': '<span class="st">마감</span>' }[c.status] || ''; };
   const when = t => `${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''}`;
   const card = t => `<button type="button" class="trip" data-trip="${t.id}"><span class="hd">${icon(t)}<span class="tx"><b>${esc(t.purpose)}</b>
@@ -433,7 +432,8 @@ function homeHtml() {
   return `<h1>내 출장</h1><p class="sub">${todo ? `처리할 출장 ${todo}건 · ` : ''}${esc(S.me.name)} 님</p>
     ${list.length ? '' : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
     ${now.map(card).join('')}
-    ${past.length ? `<div class="sect">지난 출장</div>${past.map(card).join('')}` : ''}
+    ${past.length ? `<div class="sect">지난 출장</div>${past.slice(0, S.morePast ? past.length : 5).map(card).join('')}
+      ${past.length > 5 && !S.morePast ? `<button type="button" class="btn line sm" id="morePast">지난 출장 더 보기 (${past.length - 5}건)</button>` : ''}` : ''}
     <div class="sect">내 정보</div>
     <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
       ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
@@ -506,7 +506,7 @@ function render() {
   if (S.view === 'trip') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = S.tripView ? tripHtml(S.trip, S.tripView) : '<div class="spin"></div>'; return; }
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
-    $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출했어요</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 확인해요. 보완요청이 오면 출장 목록에 메모가 보여요.</p>
+    $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 확인해요. 보완요청이 오면 출장 목록에 메모가 보여요.</p>
       ${S.done.pdf ? `<a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}<button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
     return;
   }
@@ -581,7 +581,7 @@ async function submit() {
     const rows = toRows(f);
     const receipts = [
       ...f.legs.flatMap((l, i) => l.receipts.map((r, k) => ({ path: r.path, name: `${i + 1}구간 ${tl(l.transport)} ${l.transport === 'KTX' || l.transport === '버스' ? '승차권' : '영수증'}${l.receipts.length > 1 ? ' ' + (k + 1) : ''} (${md(l.date)})` }))),
-      ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingType === '친지' ? [] : x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
+      ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
     ].filter(r => !String(r.path).startsWith(S.trip.id));
     const proofs = f.legs.map((l, i) => l.proof && !l.proof.kept ? { row: i, path: l.proof.path, name: `${i + 1}구간 경로 캡처` } : null).filter(Boolean);
     const keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path)];
@@ -609,20 +609,28 @@ $('scr').addEventListener('click', async e => {
   if (el.id === 'doAgree') return doAgree();
   if (el.id === 'logout') { await sb.auth.signOut(); S.me = null; S.login = { mode: 'login', emp: L?.emp || '', name: '', err: '', pin: '', empOk: !!L?.emp }; S.view = 'login'; return render(); }
   if (el.id === 'editMe') return startSetup();
+  if (el.id === 'morePast') { S.morePast = true; return render(); }
   if (el.id === 'home') { S.view = 'home'; await loadMe(); return render(); }
   if (el.dataset.trip) return openTrip(el.dataset.trip);
   if (el.id === 'redo') { S.f = formFromClaim(S.trip, S.tripView.claim); S.view = 'claim'; S.cur = 0; S.editLeg = null; render(); return; }
   // 처음 설정
   if (el.id === 'newSig') { S.setup.keepSig = false; return render(); }
   if (el.id === 'clearSig') { S.setup.drawn = false; return render(); }
+  if (el.dataset.br) { S.setup.branch = el.dataset.br; S.setup.q = ''; return render(); }
   // 고르기
   if (el.dataset.mealset) { const d = f.days[el.dataset.mealset]; d.meals = Number(el.dataset.n); saveDraft(); return render(); }
   if (el.classList.contains('choice')) {
     const k = el.dataset.k, v = el.dataset.v;
-    if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; S.setup.branch = ''; } return render(); }
-    const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/);
+    const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/); let m2;
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
-    else if (lt) { const d = f.days[lt[1]]; d.lodgingType = d.lodgingType === v ? '' : v; if (d.lodgingType !== v || v === '친지') d.lodging = ''; }   // 한 번 더 누르면 선택 취소
+    else if ((m2 = k.match(/^trans:(\d+)$/))) {   // 교통편: 첫 구간을 고르면 아직 안 고른 구간도 같게
+      const i = +m2[1]; f.legs[i].transport = v;
+      const mv = f.legs.filter(moving); if (mv[0] === f.legs[i]) mv.forEach(l => { if (!l.transport) l.transport = v; });
+      saveDraft(); render();
+      if (v === CAR && $('carReason')) $('carReason').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    else if (lt) { const d = f.days[lt[1]]; d.lodgingType = d.lodgingType === v ? '' : v; if (d.lodgingType !== v) d.lodging = ''; }   // 한 번 더 누르면 선택 취소
     else f[k] = v;
     saveDraft(); return render();
   }
@@ -658,7 +666,7 @@ $('scr').addEventListener('input', e => {
     return;
   }
   if (S.view === 'setup') {
-    if (t.id === 'brSel') st.branch = t.value;
+    if (t.id === 'brQ') { st.q = t.value; $('brList').innerHTML = brListHtml(); return; }
     if (t.id.startsWith('s_')) st[t.id.slice(2)] = t.value;
     return refresh();
   }
@@ -676,8 +684,6 @@ $('scr').addEventListener('input', e => {
   if (t.dataset.lkm != null) { f.legs[+t.dataset.lkm].km = t.value.replace(/[^\d.]/g, ''); }
   if (t.dataset.lfare != null) { t.value = commas(t.value); f.legs[+t.dataset.lfare].fare = t.value; }
   if (t.dataset.letc != null) { t.value = commas(t.value); f.legs[+t.dataset.letc].etc = t.value; }
-  if (t.dataset.mr) f.days[t.dataset.mr].mealReason = t.value;
-  if (t.dataset.lplace) f.days[t.dataset.lplace].lodgingPlace = t.value;
   if (t.dataset.lreason) f.days[t.dataset.lreason].lodgingReason = t.value;
   if (t.dataset.lodg) {
     t.value = commas(t.value); const d = f.days[t.dataset.lodg];
@@ -704,7 +710,6 @@ $('scr').addEventListener('change', async e => {
     render();
   }
   if (t.dataset.lkm != null) { const l = S.f.legs[+t.dataset.lkm]; l.km = num(t.value); saveDraft(); render(); }
-  if (t.id === 'brSel') render();
 });
 $('scr').addEventListener('keydown', e => {
   if (S.view !== 'login') return;
