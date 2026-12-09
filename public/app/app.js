@@ -204,11 +204,11 @@ function mapSvg(path) {
 }
 
 // ── 화면 조각 ──
-function brListHtml() {   // 소속 검색 결과
-  const q = (S.setup?.q || '').replace(/\s/g, ''); if (!q) return '';
-  const hits = S.branches.filter(b => (b.name + (b.region || '') + (b.address || '')).replace(/\s/g, '').includes(q)).slice(0, 8);
-  return `<div class="group">${hits.map(b => `<button type="button" class="gl" data-br="${esc(b.name)}"><span><b>${esc(b.name)}</b><br><span class="k">${esc(b.address || '')}</span></span><span class="st due">${b.name === S.setup.branch ? '✓ 선택됨' : '선택'}</span></button>`).join('')
-    || '<div class="gl"><span class="k">찾는 소속이 없어요. 다른 글자로 찾아 보세요.</span></div>'}</div>`;
+function brPickHtml() {   // 소속 고르기: 지역 버튼 → 그 지역 소속 버튼 (두 번 누르기)
+  const st = S.setup, regions = [...new Set(S.branches.map(b => b.region))];
+  const region = st.region || (S.branches.find(b => b.name === st.branch) || {}).region || '';
+  return `<div class="field"><span>지역</span>${ch('region', regions.map(r => [r]), 'four', region)}</div>
+    ${region ? `<div class="field"><span>소속</span>${ch('branch', S.branches.filter(b => b.region === region).map(b => [b.name]), 'two', st.branch)}</div>` : ''}`;
 }
 const ch = (key, items, cls = '', cur) => `<div class="choices ${cls}">${items.map(([v, label, small]) =>
   `<button type="button" class="choice ${cls ? 'c' : ''}" data-k="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}"><span class="mk"></span><span>${esc(label ?? v)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`).join('')}</div>`;
@@ -225,8 +225,7 @@ function setupScreens() {
       body: () => {
         const cur = S.branches.find(b => b.name === st.branch);
         return `<h2>소속(지역)을 선택해 주세요</h2><p class="sub">출장 첫날 출발지와 마지막 날 도착지가 돼요. 바뀌면 언제든 수정할 수 있어요.</p>
-          <label class="field"><span>소속(지역)</span><input class="in" id="brQ" value="${esc(st.q || '')}" placeholder="지사 이름을 입력하세요 (예: 대전, 세종)" autocomplete="off" enterkeyhint="search"></label>
-          <div id="brList">${brListHtml()}</div>
+          ${brPickHtml()}
           ${cur ? `<div class="card"><span class="k">선택한 소속(지역)</span><b>${esc(cur.name)}</b><span class="k">${esc(cur.address || '')}</span></div>` : ''}`;
       } },
     { id: 'account', t: '내 정보', ok: () => st.bank.trim() && /^[\d-]{6,30}$/.test(st.account.trim()) && st.holder.trim(),
@@ -618,11 +617,11 @@ $('scr').addEventListener('click', async e => {
   // 처음 설정
   if (el.id === 'newSig') { S.setup.keepSig = false; return render(); }
   if (el.id === 'clearSig') { S.setup.drawn = false; return render(); }
-  if (el.dataset.br) { S.setup.branch = el.dataset.br; S.setup.q = ''; return render(); }
   // 고르기
   if (el.dataset.mealset) { const d = f.days[el.dataset.mealset]; d.meals = Number(el.dataset.n); saveDraft(); return render(); }
   if (el.classList.contains('choice')) {
     const k = el.dataset.k, v = el.dataset.v;
+    if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; if ((S.branches.find(b => b.name === S.setup.branch) || {}).region !== v) S.setup.branch = ''; } else if (k === 'branch') S.setup.branch = v; return render(); }
     const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/); let m2;
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
     else if ((m2 = k.match(/^trans:(\d+)$/))) {   // 교통편: 첫 구간을 고르면 아직 안 고른 구간도 같게
@@ -668,7 +667,6 @@ $('scr').addEventListener('input', e => {
     return;
   }
   if (S.view === 'setup') {
-    if (t.id === 'brQ') { st.q = t.value; $('brList').innerHTML = brListHtml(); return; }
     if (t.id.startsWith('s_')) st[t.id.slice(2)] = t.value;
     return refresh();
   }
