@@ -17,7 +17,7 @@ const commas = v => { const d = String(v ?? '').replace(/\D/g, ''); return d ? N
 const WD = '일월화수목금토';
 const md = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}/${dd}(${WD[new Date(y, m - 1, dd).getDay()]})`; };
 const days = (s, e) => { const out = []; for (let d = new Date(s + 'T00:00:00Z'); d <= new Date(e + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10)); return out; };
-const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); };
+const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2000); };
 
 const T_LABEL = { KTX: ['KTX·기차', '승차권·영수증 사진과 금액'], 버스: ['고속·시외버스', '승차권·영수증 사진과 금액'], 자차: ['자가용', '유류비 자동 계산 · 사유 선택'],
   조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
@@ -277,7 +277,7 @@ function claimScreens() {
 function legCard(l, i) {
   const edit = S.editLeg === i;
   if (!edit) return `<div class="leg"><div class="hd"><b>${md(l.date)}</b>${moving(l) ? '' : '<span class="chip">이동 없음</span>'}<button type="button" class="fix" data-edit="${i}">수정</button></div>
-    <div class="way">${esc(l.origin || '(출발지)')}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination || '(도착지)')}</div></div>`;
+    <div class="way">${!moving(l) && l.origin && l.origin === l.destination ? `${esc(l.origin)}에 머묾` : `${esc(l.origin || '(출발지)')}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination || '(도착지)')}`}</div></div>`;
   const ds = days(S.trip.start_date, S.trip.end_date);
   return `<div class="leg edit"><div class="hd"><b>${i + 1}번째 구간</b><button type="button" class="fix bad" data-rm="${i}">구간 삭제</button></div>
     <label class="field"><span>날짜</span><select class="in" data-lf="date" data-i="${i}">${ds.map(d => `<option value="${d}" ${d === l.date ? 'selected' : ''}>${md(d)}</option>`).join('')}</select></label>
@@ -368,6 +368,7 @@ function reviewScreen() {
   const photos = photoCount(f), needRc = needReceipt(f);
   return `<h2>청구 내용 확인</h2><p class="sub">${esc(S.trip.purpose)} · ${md(S.trip.start_date)}${S.trip.end_date !== S.trip.start_date ? ' ~ ' + md(S.trip.end_date) : ''}</p>
     <div class="total"><span>청구 금액</span><strong>${won(t.total)}</strong><small>${t.km}km · 영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</small></div>
+    <label class="agree"><input type="checkbox" id="noDouble" ${f.noDouble ? 'checked' : ''}><span>이 출장의 여비를 공단에서 따로 받지 않았어요. (사무규칙 제11조⑥ 이중 지급 금지)</span></label>
     ${warn ? `<div class="note bad" role="alert">${esc(warn)}</div><button type="button" class="btn line sm" data-go="cat">구분 수정</button>` : ''}
     ${p.tooShort ? '<div class="note warn">왕복 2km 이내 근거리 출장이라 근무지내 여비가 없어요 (여비규정 제8조⑧). 실제로 쓴 비용이 있으면 담당자에게 영수증을 내세요.</div>' : ''}
     <details class="card"><summary><b>구간 ${p.rows.filter(r => r.transport).length}개</b> <span class="k">(눌러서 보기)</span></summary><div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
@@ -393,7 +394,6 @@ function reviewScreen() {
       <label class="field"><span>은행</span><input class="in" id="f_bank" value="${esc(f.bank)}"></label>
       <label class="field"><span>계좌번호</span><input class="in" id="f_account" inputmode="numeric" value="${esc(f.account)}"></label>
       <label class="field"><span>예금주</span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
-    <label class="agree"><input type="checkbox" id="noDouble" ${f.noDouble ? 'checked' : ''}><span>이 출장의 여비를 공단에서 따로 받지 않았어요. (사무규칙 제11조⑥ 이중 지급 금지)</span></label>
     <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
     <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>`;
@@ -446,7 +446,7 @@ function tripHtml(t, view) {
   const c = view.claim;
   return `<h2>${esc(t.purpose)}</h2><p class="sub">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)}</p>
     <div class="sum"><div class="l"><span>상태</span><b>${esc(c.status)}</b></div><div class="l"><span>청구금액</span><b>${won(c.totals.total)}</b></div>
-      <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR')}</b></div></div>
+      <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</b></div></div>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
     ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>' : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
@@ -508,7 +508,7 @@ function render() {
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
     $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출했어요</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 확인해요. 보완요청이 오면 출장 목록에 메모가 보여요.</p>
-      <a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a><button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
+      ${S.done.pdf ? `<a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}<button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
     return;
   }
   S.cur = Math.max(0, Math.min(S.cur, flow.length - 1));
