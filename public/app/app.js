@@ -6,8 +6,8 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
-// 사진: 영수증 글씨가 읽히는 선에서 작게 (긴 변 1280px, 보통 150~300KB) — 보관함 용량 아끼기
-const PHOTO_MAX_PX = 1280, PHOTO_Q = 0.72, PHOTO_MAX_BYTES = 450 * 1024;
+// 사진: 영수증 글씨가 읽히는 선에서 작게 (긴 변 1100px, 보통 100~250KB) — 보관함·PDF 용량 아끼기
+const PHOTO_MAX_PX = 1100, PHOTO_Q = 0.68, PHOTO_MAX_BYTES = 450 * 1024;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +40,7 @@ async function api(action, body = {}) {
   return j;
 }
 
-// 사진: 긴 변 1280px JPEG로 줄여서 내 임시 폴더(tmp/사번/)에 올림
+// 사진: 긴 변 1100px JPEG로 줄여서 내 임시 폴더(tmp/사번/)에 올림
 async function shrink(file) {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) throw new Error('사진을 읽지 못했습니다. 다른 사진으로 해 보세요.');
@@ -395,7 +395,8 @@ function reviewScreen() {
       <label class="field"><span>예금주</span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
     <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
-    <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>`;
+    <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>
+    <div class="note warn">제출한 내용은 담당자가 검토한 뒤 규정에 맞게 수정할 수 있어요. 수정되면 출장 목록에서 바뀐 내용과 사유를 볼 수 있어요.</div>`;
 }
 // 오류 문구에 'n번째 구간'이 있으면 그 화면으로 가는 버튼
 function jumpBtn(msg) {
@@ -448,6 +449,7 @@ function tripHtml(t, view) {
     <div class="sum"><div class="l"><span>상태</span><b>${esc(c.status)}</b></div><div class="l"><span>청구금액</span><b>${won(c.totals.total)}</b></div>
       <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</b></div></div>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
+    ${String(c.notes || '').split('\n').filter(l => l.startsWith('담당자 수정')).map(l => `<div class="note warn">${esc(l)}</div>`).join('')}
     ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
     ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>' : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
 }
@@ -506,7 +508,7 @@ function render() {
   if (S.view === 'trip') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = S.tripView ? tripHtml(S.trip, S.tripView) : '<div class="spin"></div>'; return; }
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
-    $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 확인해요. 보완요청이 오면 출장 목록에 메모가 보여요.</p>
+    $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 검토해요. 규정에 맞게 담당자가 수정하거나 보완요청을 하면 출장 목록에서 볼 수 있어요.</p>
       ${S.done.pdf ? `<a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}<button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
     return;
   }
@@ -701,6 +703,7 @@ $('scr').addEventListener('change', async e => {
     const f = S.f;
     try {
       for (const file of [...t.files].slice(0, 10)) {
+        if (t.dataset.proof == null && photoCount(f) >= RULES.MAX_PHOTOS) { toast(`영수증 사진은 한 청구에 ${RULES.MAX_PHOTOS}장까지 올릴 수 있어요`); break; }
         if (t.dataset.rc != null) f.legs[+t.dataset.rc].receipts.push(await upload(file, '영수증'));
         else if (t.dataset.proof != null) f.legs[+t.dataset.proof].proof = await upload(file, '경로 캡처');
         else if (t.dataset.lr) f.days[t.dataset.lr].lodgingReceipts.push(await upload(file, '숙박 영수증'));

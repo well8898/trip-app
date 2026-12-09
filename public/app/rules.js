@@ -12,6 +12,7 @@ export const RULES = {
   MAX_MEALS: 3,
   MAX_ROWS: 31,
   MAX_WAYPOINTS: 5,
+  MAX_PHOTOS: 30,               // 한 청구에 올릴 수 있는 영수증 사진 (경로 증빙은 구간마다 1장 따로)
   INNER_NONE_KM: 2,             // 근무지내 왕복 2km 이내는 여비 없음 (여비규정 제8조⑧)
   INNER_KM: 12,                 // 다른 시·군이라도 12km 미만이면 근무지내 (여비규정 제3조②)
   DEADLINE_DAYS: 14,            // 출장 끝난 다음 날부터 2주 안에 정산 (여비규정 제6조②)

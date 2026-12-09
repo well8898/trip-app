@@ -1,6 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js';
+import { RULES, TRANSPORTS, LODGING_TYPES } from '../app/rules.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -186,7 +187,7 @@ function detailHtml() {
             ${['제출', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2 bad" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''}
             ${cl.status === '보완요청' ? `<button type="button" class="lk2" data-notify="${esc(p.emp_no)}">알림 문구</button>` : ''}
             ${['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : ''}
-            ${cl.photos_archived ? '' : `<button type="button" class="lk2" data-remake="${cl.id}">PDF 다시 만들기</button>`}`
+            ${cl.photos_archived ? '' : `<button type="button" class="lk2" data-edit="${cl.id}" data-name="${esc(p.name)}">내용 수정</button><button type="button" class="lk2" data-remake="${cl.id}">PDF 다시 만들기</button>`}`
             : t.closed ? '' : `<button type="button" class="lk2 bad" data-rm="${esc(p.emp_no)}" data-name="${esc(p.name)}">대상자 제외</button>`}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="k">해당하는 사람이 없어요.</td></tr>'}
     </table></div></section>`;
 }
@@ -300,6 +301,7 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.ok) { await run(() => api('admin.set_status', { claim_id: el.dataset.ok, status: '확인완료' }), '확인완료'); return reload(); }
   if (el.dataset.undo) { await run(() => api('admin.set_status', { claim_id: el.dataset.undo, status: '제출' }), '확인 대기로 되돌렸어요'); return reload(); }
   if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name);
+  if (el.dataset.edit) return editDialog(el.dataset.edit, el.dataset.name);
   if (el.dataset.notify) { const p = d.people.find(x => x.emp_no === el.dataset.notify); return msgDialog('보완요청 알림 문구', fixMsg(p)); }
   if (el.dataset.rm) { if (!confirm(`${el.dataset.name} 님을 이 출장 대상자에서 제외할까요?`)) return; await run(() => api('admin.remove_member', { trip_id: d.trip.id, emp_no: el.dataset.rm }), '제외했어요'); return reload(); }
   if (el.id === 'okAll') {
@@ -429,6 +431,91 @@ function fixDialog(id, name) {
     }
   };
 }
+// ── 담당자 수정: 구간·금액·사진을 직접 고치고 사유를 남김 (청구서 PDF를 다시 만들고 처리 기록에 남음) ──
+const T_NAME = { KTX: 'KTX·기차', 버스: '버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '동승', 도보: '도보' };
+async function shrinkBlob(src, rotate = 0) {   // 사진을 긴 변 1100px JPEG로 (회전할 때도 씀)
+  const bmp = await createImageBitmap(src);
+  const k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const c = document.createElement('canvas'); [c.width, c.height] = rotate % 180 ? [h, w] : [w, h];
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.translate(c.width / 2, c.height / 2); g.rotate(rotate * Math.PI / 180); g.drawImage(bmp, -w / 2, -h / 2, w, h);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.68));
+}
+async function upTmp(blob) {
+  const path = `tmp/${S.me.emp_no}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await sb.storage.from('claims').upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) throw new Error('사진을 올리지 못했습니다: ' + error.message);
+  return path;
+}
+async function editDialog(id, name) {
+  const v = await run(() => api('claim', { claim_id: id })); if (!v) return;
+  const c = v.claim, E = { rows: c.rows.map(r => ({ ...r, daily: r.dailyManual ?? '' })), files: c.claim_files.map(f => ({ ...f, del: false })), add: [] };
+  const dlg = $('dlg'); dlg.classList.add('wide');
+  const num = (k, i, val, w = 80) => `<input class="in r" data-er="${i}" data-k="${k}" value="${esc(val ?? '')}" inputmode="decimal" style="width:${w}px">`;
+  const txt = (k, i, val) => `<input class="in" data-er="${i}" data-k="${k}" value="${esc(val ?? '')}">`;
+  const draw = () => {
+    dlg.innerHTML = `<h3>${esc(name)} 님 청구 내용 수정</h3>
+      <p class="k">고친 뒤 저장하면 금액을 규정대로 다시 계산하고 청구서 PDF를 새로 만들어요. 수정 사유와 바뀐 금액은 처리 기록·직원 화면·PDF에 남아요. 자가용 운임은 거리 × 유류대로 자동 계산돼요. 일비 칸을 비우면 자동이에요.</p>
+      <div class="scroll"><table class="edit"><tr><th>날짜</th><th>출발</th><th>경유</th><th>도착</th><th>교통</th><th class="n">km</th><th class="n">운임</th><th class="n">일비</th><th class="n">끼니</th><th>숙박 지역</th><th class="n">숙박비</th><th class="n">기타</th></tr>
+      ${E.rows.map((r, i) => `<tr><td>${md(r.date)}</td><td>${txt('origin', i, r.origin)}</td><td>${txt('waypoint', i, r.waypoint)}</td><td>${txt('destination', i, r.destination)}</td>
+        <td><select class="in" data-er="${i}" data-k="transport"><option value="">없음</option>${TRANSPORTS.map(t => `<option value="${t}" ${r.transport === t ? 'selected' : ''}>${T_NAME[t] || t}</option>`).join('')}</select></td>
+        <td>${num('km', i, r.km, 70)}</td><td>${r.transport === '자차' ? `<span class="k">자동</span>` : num('fare', i, r.fare)}</td><td>${num('daily', i, r.daily, 70)}</td>
+        <td><select class="in" data-er="${i}" data-k="meals">${[0, 1, 2, 3].map(n => `<option ${Number(r.meals) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+        <td><select class="in" data-er="${i}" data-k="lodgingType"><option value="">없음</option>${Object.entries(LODGING_TYPES).map(([k, x]) => `<option value="${k}" ${r.lodgingType === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></td>
+        <td>${num('lodging', i, r.lodging)}</td><td>${num('etc', i, r.etc, 70)}</td></tr>`).join('')}</table></div>
+      <h4 style="margin:14px 0 6px">사진 (영수증 ${RULES.MAX_PHOTOS}장까지)</h4>
+      <div class="ethumbs">${E.files.map((f, i) => `<div class="et ${f.del ? 'del' : ''}"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}"></a>
+          <span class="k">${f.kind === 'route' ? `경로 증빙 · ${(f.row_index ?? 0) + 1}번 구간` : esc(f.name)}</span>
+          <span class="acts">${f.del ? `<button type="button" class="lk2" data-fdel="${i}">삭제 취소</button>` : `<button type="button" class="lk2" data-frot="${i}">↻ 회전</button><button type="button" class="lk2 bad" data-fdel="${i}">삭제</button>`}</span></div>`).join('')}
+        ${E.add.map((a, i) => `<div class="et new"><img src="${esc(a.url)}" alt=""><span class="k">새로 추가 · ${esc(a.name)}</span><span class="acts"><button type="button" class="lk2 bad" data-adel="${i}">빼기</button></span></div>`).join('')}</div>
+      <label class="btn ghost sm" style="margin-top:8px">+ 영수증 사진 추가<input type="file" accept="image/*" multiple hidden id="eAdd"></label>
+      <label class="field" style="margin-top:12px"><span>수정 사유 (필수 · 직원 화면과 청구서에 보여요)</span><input class="in" id="eReason" maxlength="200" placeholder="예: 운임을 승차권 금액 31,200원으로 정정"></label>
+      <div class="acts" style="margin-top:12px"><button type="button" class="btn" id="eGo">저장하고 PDF 다시 만들기</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
+  };
+  draw(); dlg.showModal();
+  dlg.onclose = () => { dlg.onclick = dlg.oninput = dlg.onchange = dlg.onclose = null; dlg.classList.remove('wide'); };
+  dlg.oninput = e => { const t = e.target; if (t.dataset.er != null) E.rows[+t.dataset.er][t.dataset.k] = t.value; };
+  dlg.onchange = async e => {
+    const t = e.target;
+    if (t.dataset.er != null) { E.rows[+t.dataset.er][t.dataset.k] = t.value; if (t.dataset.k === 'transport') { const r = $('eReason').value; draw(); $('eReason').value = r; } return; }
+    if (t.id === 'eAdd' && t.files?.length) {
+      const r = $('eReason').value;
+      for (const file of [...t.files]) {
+        if (E.files.filter(f => !f.del && f.kind === 'receipt').length + E.add.length >= RULES.MAX_PHOTOS) { toast(`영수증은 ${RULES.MAX_PHOTOS}장까지예요`); break; }
+        const blob = await run(() => shrinkBlob(file)); if (!blob) break;
+        const path = await run(() => upTmp(blob)); if (!path) break;
+        E.add.push({ path, kind: 'receipt', name: '담당자 추가 영수증', url: URL.createObjectURL(blob) });
+      }
+      draw(); $('eReason').value = r;
+    }
+  };
+  dlg.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const keep = () => { const r = $('eReason')?.value || ''; draw(); $('eReason').value = r; };
+    if (b.id === 'dlgX') { dlg.close(); dlg.classList.remove('wide'); return; }
+    if (b.dataset.fdel) { const f = E.files[+b.dataset.fdel]; f.del = !f.del; return keep(); }
+    if (b.dataset.adel) { E.add.splice(+b.dataset.adel, 1); return keep(); }
+    if (b.dataset.frot) {   // 돌린 사진을 새로 올리고 원래 사진은 지움
+      const f = E.files[+b.dataset.frot];
+      const blob = await run(async () => shrinkBlob(await (await fetch(f.url)).blob(), 90)); if (!blob) return;
+      const path = await run(() => upTmp(blob)); if (!path) return;
+      f.del = true; E.add.push({ path, kind: f.kind, row: f.row_index, name: f.name, url: URL.createObjectURL(blob) });
+      return keep();
+    }
+    if (b.id === 'eGo') {
+      const reason = $('eReason').value.trim(); if (!reason) { toast('수정 사유를 적어 주세요.'); $('eReason').focus(); return; }
+      b.disabled = true;
+      const r = await run(() => api('admin.edit_claim', { claim_id: id, reason, rows: E.rows,
+        remove: E.files.filter(f => f.del).map(f => f.id), add: E.add.map(({ url: _u, ...a }) => a) }));
+      b.disabled = false;
+      if (!r) return;
+      dlg.close(); dlg.classList.remove('wide');
+      toast('수정했어요 · ' + r.diff.join(', '));
+      await reload();
+    }
+  };
+}
+
 // 직원 명단: 엑셀 파일 → 줄 [{emp_no, name, branch}]
 async function readSheet(file) {
   const X = await loadLib(XLSX_URL, 'XLSX');
