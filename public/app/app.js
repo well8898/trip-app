@@ -317,38 +317,38 @@ const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== 
 function mealsWhy() {
   const f = S.f;
   const legDays = new Set(f.legs.map(l => l.date));
-  if (f.category !== INNER) for (const [d, x] of Object.entries(f.days)) if (legDays.has(d) && x.meals == null) return md(d) + ' 먹은 끼니 수를 골라 주세요';
+  if (f.category !== INNER) for (const [d, x] of Object.entries(f.days)) if (legDays.has(d) && x.meals == null) return md(d) + ' 식사 횟수를 선택해 주세요';
   if (S.trip.lodging === '개인 부담') for (const d of nights()) {
     const x = f.days[d];
-    if (x.lodgingType === '친지') { if (!x.lodgingPlace.trim()) return md(d) + ' 숙박지 시·군을 적어 주세요'; continue; }
+    if (x.lodgingType === '친지') { if (!x.lodgingPlace.trim()) return md(d) + ' 숙박한 시·군을 입력해 주세요'; continue; }
     if (!(num(x.lodging) > 0)) continue;
-    if (!x.lodgingType) return md(d) + ' 숙박 지역을 골라 주세요';
+    if (!x.lodgingType) return md(d) + ' 숙박한 지역을 선택해 주세요';
     const cap = LODGING_TYPES[x.lodgingType].cap;
-    if (num(x.lodging) > Math.floor(cap * (1 + RULES.LODGING_PEAK))) return md(d) + ' 숙박비가 상한을 넘어요';
-    if (num(x.lodging) > cap && !x.lodgingReason.trim()) return md(d) + ' 상한을 넘은 사유를 적어 주세요';
-    if (!x.lodgingReceipts.length && !f.keptFiles.length) return md(d) + ' 숙박 영수증을 올려 주세요';
+    if (num(x.lodging) > Math.floor(cap * (1 + RULES.LODGING_PEAK))) return md(d) + ' 숙박비가 상한을 초과해요';
+    if (num(x.lodging) > cap && !x.lodgingReason.trim()) return md(d) + ' 상한 초과 사유를 입력해 주세요';
+    if (!x.lodgingReceipts.length && !f.keptFiles.length) return md(d) + ' 숙박 영수증을 첨부해 주세요';
   }
   return '';
 }
 function mealsScreen() {
   const f = S.f, inner = f.category === INNER, ds = days(S.trip.start_date, S.trip.end_date), legDays = new Set(f.legs.map(l => l.date));
   const lodging = S.trip.lodging, ns = new Set(nights());
-  return `<h2>${inner ? '숙박비를 넣어 주세요' : '식사와 숙박을 확인해 주세요'}</h2>
-    <p class="sub">${inner ? '' : '날마다 실제로 먹은 끼니 수를 골라 주세요. 1끼 8,400원, 하루 25,000원까지.'}
-    ${lodging === '조합 제공' ? ' 숙박은 조합이 제공해서 숙박비가 없어요.' : lodging === '없음' ? '' : ' 숙박비는 하룻밤 상한 안에서 실제 낸 금액과 영수증을 넣어 주세요. 법인카드로 결제했으면 비워 두세요.'}</p>
-    ${inner ? '' : `<div class="note ok"><b>끼니 수는 이렇게 세요</b><br>내 돈으로 사 먹은 끼니만 세요. 행사·교육·회의에서 도시락이나 식사를 줬다면 그 끼니는 빼요.<br><span class="k">예) 점심은 행사에서 주고 저녁만 사 먹었다면 → <b>1끼</b></span></div>`}
+  return `<h2>${inner ? '숙박비를 입력해 주세요' : lodging === '개인 부담' ? '식비와 숙박비를 입력해 주세요' : '식사 횟수를 선택해 주세요'}</h2>
+    <p class="sub">${inner ? '' : '식비는 1끼 8,400원, 하루 최대 25,000원까지 지급돼요.'}
+    ${lodging === '조합 제공' ? ' 숙박은 조합에서 제공하므로 숙박비는 청구하지 않아요.' : lodging === '없음' ? '' : ' 숙박비는 지역별 상한 안에서 실제 결제한 금액을 입력하고 영수증을 첨부해 주세요.'}</p>
+    ${inner ? '' : `<div class="note ok"><b>식사 횟수 세는 법</b><br>본인이 직접 비용을 낸 식사만 세어 주세요. 행사·교육·회의에서 식사를 제공받았다면 그 끼니는 빼 주세요.<br><span class="k">예) 점심은 행사에서 제공, 저녁은 직접 결제 → <b>1끼</b></span></div>`}
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d];
       if (lodging === '개인 부담' && ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
       const cap = x.lodgingType && x.lodgingType !== '친지' ? LODGING_TYPES[x.lodgingType].cap : 0;
       return `<div class="day"><b>${md(d)}</b>
-        ${inner ? '' : `<div class="field"><span>먹은 끼니</span><div class="choices four">${Array.from({ length: RULES.MAX_MEALS + 1 }, (_, n) => `<button type="button" class="choice c" data-mealset="${d}" data-n="${n}" aria-pressed="${x.meals === n}">${n}끼</button>`).join('')}</div></div>`}
-        ${lodging === '개인 부담' && ns.has(d) ? `<div class="field"><span>숙박 지역</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, k === '친지' ? '4만원 정액 · 영수증 없음' : '상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
-          ${x.lodgingType === '친지' ? `<label class="field"><span>숙박지 시·군 (규정상 꼭 적어야 해요)</span><input class="in" data-lplace="${d}" value="${esc(x.lodgingPlace)}" placeholder="예: 대구 수성구"></label>
-            <p class="hint" style="text-align:left">자택과 같은 시·군에 출장 간 경우에는 받을 수 없어요.</p>`
-          : x.lodgingType ? `<label class="field"><span>숙박비 (원, 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="법인카드 결제·안 묵었으면 비워 두세요"></label>
-            ${num(x.lodging) > cap ? `<label class="field"><span>상한을 넘은 사유 (성수기 등 — 상한의 30%까지, 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
-            ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 올리기', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
-            <p class="hint" style="text-align:left">두 사람 이상이 같이 묵고 내가 돈을 내지 않았으면 비워 두세요.</p>` : ''}` : ''}
+        ${inner ? '' : `<div class="field"><span>식사 횟수</span><div class="choices four">${Array.from({ length: RULES.MAX_MEALS + 1 }, (_, n) => `<button type="button" class="choice c" data-mealset="${d}" data-n="${n}" aria-pressed="${x.meals === n}">${n ? n + '끼' : '없음'}</button>`).join('')}</div></div>`}
+        ${lodging === '개인 부담' && ns.has(d) ? `<div class="field"><span>숙박한 지역</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, k === '친지' ? '1박 40,000원 정액 · 영수증 불필요' : '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
+          ${x.lodgingType === '친지' ? `<label class="field"><span>숙박한 시·군 (필수)</span><input class="in" data-lplace="${d}" value="${esc(x.lodgingPlace)}" placeholder="예: 대구 수성구"></label>
+            <p class="hint" style="text-align:left">출장지가 자택과 같은 시·군이면 지급되지 않아요.</p>`
+          : x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="법인카드로 결제했다면 비워 두세요"></label>
+            ${num(x.lodging) > cap ? `<label class="field"><span>상한 초과 사유 (성수기 등, 상한의 30%까지 · 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
+            ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 첨부', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
+            <p class="hint" style="text-align:left">여러 명이 함께 묵고 본인이 결제하지 않았다면 비워 두세요.</p>` : ''}` : ''}
       </div>`; }).join('')}`;
 }
 const photoCount = f => f.legs.reduce((a, l) => a + l.receipts.length, 0) + Object.values(f.days).reduce((a, d) => a + d.lodgingReceipts.length, 0) + f.keptFiles.length;
