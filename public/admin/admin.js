@@ -54,16 +54,61 @@ function matchPaste(text) {
 const matchHtml = (list, where) => {
   if (!list.length) return '';
   const ok = list.filter(x => x.pick).length, amb = list.filter(x => x.hits.length > 1 && !x.pick).length, miss = list.filter(x => !x.hits.length).length;
-  return `<div class="k">맞춘 사람 <b>${ok}</b>명${amb ? ` · 같은 이름 <b>${amb}</b>건(골라 주세요)` : ''}${miss ? ` · 명단에 없음 <b>${miss}</b>건` : ''}</div>
-    <ul class="mlist">${list.map((x, i) => !x.hits.length ? `<li class="miss">${esc(x.raw)} <span class="r k">직원 명단에 없음</span></li>`
-      : x.hits.length > 1 ? `<li class="${x.pick ? '' : 'amb'}">${esc(x.key)} <select class="r" data-pick="${where}" data-i="${i}"><option value="">누구인가요?</option>${x.hits.map(h => `<option value="${esc(h.emp_no)}" ${x.pick === h.emp_no ? 'selected' : ''}>${esc(h.branch || '소속 없음')} · ${esc(h.emp_no)}</option>`).join('')}</select></li>`
-      : `<li><b>${esc(x.hits[0].name)}</b> <span class="k">${esc(x.hits[0].branch || '소속 없음')} · ${esc(x.hits[0].emp_no)}</span><button type="button" class="lk2 bad r" data-unpick="${where}" data-i="${i}">빼기</button></li>`).join('')}</ul>`;
+  return `<div class="k">대상자 <b>${ok}</b>명${amb ? ` · 같은 이름 <b>${amb}</b>건(골라 주세요)` : ''}${miss ? ` · 명단에 없음 <b>${miss}</b>건` : ''}</div>
+    <ul class="mlist">${list.map((x, i) => !x.hits.length ? `<li class="miss">${esc(x.raw)} <span class="r k">직원 명단에 없음</span><button type="button" class="lk2 bad" data-unpick="${where}" data-i="${i}">제외</button></li>`
+      : x.hits.length > 1 ? `<li class="${x.pick ? '' : 'amb'}">${esc(x.key)} <select class="r" data-pick="${where}" data-i="${i}"><option value="">누구인가요?</option>${x.hits.map(h => `<option value="${esc(h.emp_no)}" ${x.pick === h.emp_no ? 'selected' : ''}>${esc(h.branch || '소속 없음')} · ${esc(h.emp_no)}</option>`).join('')}</select><button type="button" class="lk2 bad" data-unpick="${where}" data-i="${i}">제외</button></li>`
+      : `<li><b>${esc(x.hits[0].name)}</b> <span class="k">${esc(x.hits[0].branch || '소속 없음')} · ${esc(x.hits[0].emp_no)}</span><button type="button" class="lk2 bad r" data-unpick="${where}" data-i="${i}">제외</button></li>`).join('')}</ul>`;
 };
+
+// ── 대상자 고르기: 이름·사번으로 찾아 추가, × 로 제외 ──
+const pickList = where => where === 'form' ? S.form.match : S.dlgMatch;
+const pickBox = where => where === 'form' ? 'matchBox' : 'dlgMatch';
+const pickerHtml = (where, list) => `<div class="picker"><input class="in" id="pk_${where}" placeholder="이름 또는 사번을 입력하세요" autocomplete="off" enterkeyhint="done">
+  <ul class="sugg" id="sg_${where}" hidden></ul></div>
+  <div id="${pickBox(where)}">${matchHtml(list, where)}</div>`;
+function suggest(q, list) {
+  const qs = q.replace(/\s/g, ''); if (!qs) return [];
+  const taken = new Set(list.map(x => x.pick).filter(Boolean));
+  return S.emps.filter(e => e.active && !taken.has(e.emp_no) && (e.emp_no.startsWith(qs) || e.name.includes(qs)))
+    .sort((a, b) => (b.name === qs) - (a.name === qs) || a.name.localeCompare(b.name, 'ko')).slice(0, 8);
+}
+function pickRefresh(where, q = '') {
+  const list = pickList(where), sg = $('sg_' + where);
+  $(pickBox(where)).innerHTML = matchHtml(list, where);
+  const hits = suggest(q, list);
+  sg.hidden = !q.trim();
+  sg.innerHTML = hits.map(e => `<li><button type="button" data-add="${where}" data-no="${esc(e.emp_no)}"><b>${esc(e.name)}</b> <span class="k">${esc(e.branch || '소속 없음')} · ${esc(e.emp_no)}</span></button></li>`).join('')
+    || `<li class="k" style="padding:8px 12px">찾는 직원이 없어요</li>`;
+}
+function pickAdd(where, empNo) {
+  const e = S.emps.find(x => x.emp_no === empNo), list = pickList(where);
+  if (!e || list.some(x => x.pick === empNo)) return;
+  list.push({ raw: e.name, key: e.name, hits: [e], pick: e.emp_no });
+  const inp = $('pk_' + where); inp.value = ''; pickRefresh(where); inp.focus();
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.id?.startsWith('pk_')) return;
+  const where = t.id.slice(3), list = pickList(where);
+  if (/[\n,，;\t]/.test(t.value)) {   // 여러 명을 한꺼번에 붙여넣기
+    matchPaste(t.value).forEach(x => { if (!x.pick || !list.some(y => y.pick === x.pick)) list.push(x); });
+    t.value = '';
+  }
+  pickRefresh(where, t.value);
+});
+document.addEventListener('keydown', e => {
+  const t = e.target; if (!t.id?.startsWith('pk_')) return;
+  if (e.key === 'Enter') { e.preventDefault(); const b = $('sg_' + t.id.slice(3)).querySelector('[data-add]'); if (b) pickAdd(b.dataset.add, b.dataset.no); }
+  if (e.key === 'Escape') { t.value = ''; pickRefresh(t.id.slice(3)); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-add]'); if (b) return pickAdd(b.dataset.add, b.dataset.no);
+  const u = e.target.closest('[data-unpick]'); if (u) { pickList(u.dataset.unpick).splice(+u.dataset.i, 1); pickRefresh(u.dataset.unpick, $('pk_' + u.dataset.unpick)?.value || ''); }
+});
 
 // ══ 출장 탭 ══
 function newForm(from) {
   const s = today();
-  return { purpose: from?.purpose || '', destination: from?.destination || '진주본사', start: from ? '' : s, end: from ? '' : s, lodging: from?.lodging || '없음',
+  return { purpose: from?.purpose || '', destination: from?.destination || '진주본사', start: from ? '' : s, end: from ? '' : s,
     mealMode: 'all', mealAll: '', mealDays: {}, deadline: '', paste: '', match: [], copyFrom: from?.id || '' };
 }
 function tripsTab() {
@@ -76,19 +121,17 @@ function tripsTab() {
     <div class="acts"><select class="in" id="copySel" style="flex:1"><option value="">지난 출장 복사 (대상자·식수까지)</option>${S.trips.slice(0, 40).map(t => `<option value="${t.id}" ${f.copyFrom === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     <label class="field"><span>출장 목적</span><input class="in" id="f_purpose" list="purposes" value="${esc(f.purpose)}" placeholder="예: 임단협 교섭 역량강화 워크숍"></label>
     <datalist id="purposes">${purposes.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-    <div class="row2"><label class="field"><span>출장지 (기본 도착지)</span><input class="in" id="f_destination" list="dests" value="${esc(f.destination)}"></label>
-      <label class="field"><span>숙박</span><select class="in" id="f_lodging">${['없음', '조합 제공', '개인 부담'].map(x => `<option ${f.lodging === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    <label class="field"><span>출장지 (기본 도착지)</span><input class="in" id="f_destination" list="dests" value="${esc(f.destination)}"></label>
     <datalist id="dests">${S.branches.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist>
     <div class="row2"><label class="field"><span>시작일</span><input class="in" type="date" id="f_start" value="${esc(f.start)}"></label>
       <label class="field"><span>종료일</span><input class="in" type="date" id="f_end" value="${esc(f.end)}" min="${esc(f.start)}"></label></div>
-    <div class="field"><span>식수 (담당자가 정함 · 직원은 다르면 사유를 적고 고침)</span>
+    <div class="field"><span>식수 (참고용 · 직원이 실제 식사 횟수를 직접 선택하고, 다르면 '식수 변경'으로 표시)</span>
       <div class="acts"><label><input type="radio" name="mm" value="all" ${f.mealMode === 'all' ? 'checked' : ''}> 날마다 같게</label><label><input type="radio" name="mm" value="day" ${f.mealMode === 'day' ? 'checked' : ''}> 날짜별로</label><label><input type="radio" name="mm" value="none" ${f.mealMode === 'none' ? 'checked' : ''}> 정하지 않음 (직원이 입력)</label></div>
       ${f.mealMode === 'all' ? `<select class="in" id="f_mealAll" style="max-width:160px"><option value="">고르세요</option>${[0, 1, 2, 3].map(n => `<option value="${n}" ${String(f.mealAll) === String(n) ? 'selected' : ''}>하루 ${n}끼</option>`).join('')}</select>` : ''}
       ${f.mealMode === 'day' ? `<div class="days">${dl.map(d => `<label>${md(d)}<select data-mday="${d}"><option value="">-</option>${[0, 1, 2, 3].map(n => `<option ${String(f.mealDays[d]) === String(n) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div>` : ''}</div>
     <label class="field"><span>청구 마감일 (비우면 종료일 + 14일 — 여비규정 제6조② 2주)</span><input class="in" type="date" id="f_deadline" value="${esc(f.deadline)}" style="max-width:200px"></label>
-    <label class="field"><span>대상자 — 공문·메신저의 참석자 명단을 그대로 붙여넣으세요 (이름 또는 사번, 줄바꿈·쉼표 모두 돼요)</span>
-      <textarea class="in" id="f_paste" placeholder="홍길동, 김영희 지부장, 20190455&#10;이민수(세종)">${esc(f.paste)}</textarea></label>
-    <div id="matchBox">${matchHtml(f.match, 'form')}</div>
+    <div class="field"><span>대상자 — 이름이나 사번을 입력하고 목록에서 고르세요. 여러 명을 쉼표로 붙여넣어도 돼요</span>
+      ${pickerHtml('form', f.match)}</div>
     ${name ? `<div class="note ok">출장명: <b>${esc(name)}</b> (같은 이름이 있으면 뒤에 번호)</div>` : ''}
     <button type="button" class="btn" id="mkTrip">출장 만들기</button>
   </section>
@@ -119,7 +162,7 @@ function detailHtml() {
   const F = S.peopleF, shown = people.filter(p => F === '전체' || (F === '확인완료' ? ['확인완료', '마감'].includes(stOf(p)) : stOf(p) === F));
   const hist = cl => (cl.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}${h.byName ? ' (' + esc(h.byName) + ')' : ''}`).join('<br>');
   return `<section class="panel" id="detail" aria-label="제출 현황"><h2>제출 현황 · ${esc(t.name)}</h2>
-    <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 숙박 ${esc(t.lodging)} · 식수 ${(t.trip_meals || []).map(m => (m.day ? md(m.day) + ' ' : '') + m.meals + '끼').join(', ') || '정하지 않음'} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
+    <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 식수 ${(t.trip_meals || []).map(m => (m.day ? md(m.day) + ' ' : '') + m.meals + '끼').join(', ') || '정하지 않음'} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
     <div class="prog" aria-hidden="true"><i style="width:${pc('확인완료')};background:var(--ok)"></i><i style="width:${pc('보완요청')};background:var(--bad)"></i><i style="width:${pc('제출')};background:var(--navy)"></i></div>
     <div class="legend"><span style="--c:var(--ok)">확인완료 ${c.확인완료}</span><span style="--c:var(--bad)">보완요청 ${c.보완요청}</span><span style="--c:var(--navy)">확인 대기 ${c.제출}</span><span style="--c:var(--line)">미제출 ${c.미제출}</span><span>청구 합계 ${won(total)}원</span></div>
     <div class="acts">
@@ -252,7 +295,6 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.tripf) { S.tripF = el.dataset.tripf; return render(); }
   if (el.dataset.pf) { S.peopleF = el.dataset.pf; render(); $('detail')?.scrollIntoView(); return; }
   if (el.dataset.sf) { S.staffF = el.dataset.sf; return render(); }
-  if (el.dataset.unpick) { f.match.splice(+el.dataset.i, 1); return render(); }
   if (el.id === 'mkTrip') return makeTrip();
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
@@ -300,14 +342,13 @@ $('main').addEventListener('input', e => {
   if (t.id === 'tripQ') return keepFocus('tripQ', () => { S.tripQ = t.value; });
   if (t.id === 'impText') { S.impText = t.value; S.impRows = null; return; }
   if (!f) return;
-  if (t.id === 'f_paste') { f.paste = t.value; f.match = matchPaste(t.value); $('matchBox').innerHTML = matchHtml(f.match, 'form'); return; }
   if (t.id?.startsWith('f_')) { f[t.id.slice(2)] = t.value; return; }
   if (t.name === 'mm') { f.mealMode = t.value; return render(); }
   if (t.dataset.mday) { f.mealDays[t.dataset.mday] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
   const t = e.target, f = S.form;
-  if (f && t.id?.startsWith('f_') && t.id !== 'f_paste') {   // 날짜·식수·목적을 바꾸면 출장명·날짜별 식수 다시 그림
+  if (f && t.id?.startsWith('f_')) {   // 날짜·식수·목적을 바꾸면 출장명·날짜별 식수 다시 그림
     f[t.id.slice(2)] = t.value;
     if (t.id === 'f_start' && (!f.end || f.end < f.start)) f.end = f.start;
     return render();
@@ -317,7 +358,7 @@ $('main').addEventListener('change', async e => {
     S.impRows = rows; S.impText = rows.slice(0, 2000).map(r => [r.emp_no, r.name, r.branch].join('\t')).join('\n');
     return previewImport();
   }
-  if (t.dataset.pick === 'form') { f.match[+t.dataset.i].pick = t.value; return render(); }
+  if (t.dataset.pick === 'form') { f.match[+t.dataset.i].pick = t.value; return pickRefresh('form'); }
   if (t.dataset.pick === 'dlg') { S.dlgMatch[+t.dataset.i].pick = t.value; return; }
   if (t.id === 'copySel') {
     const src = S.trips.find(x => x.id === t.value); if (!src) { S.form = newForm(); return render(); }
@@ -326,7 +367,7 @@ $('main').addEventListener('change', async e => {
     const meals = det.trip.trip_meals || [];
     const all = meals.find(m => !m.day);
     if (all) { S.form.mealMode = 'all'; S.form.mealAll = String(all.meals); } else if (!meals.length) S.form.mealMode = 'none';
-    S.form.paste = det.people.map(p => p.emp_no + ' ' + p.name).join('\n'); S.form.match = matchPaste(S.form.paste);
+    S.form.match = matchPaste(det.people.map(p => p.emp_no).join('\n'));
     render(); toast('복사했어요. 날짜만 고르면 돼요.'); $('f_start')?.focus();
   }
 });
@@ -339,18 +380,17 @@ async function makeTrip() {
   if (!members.length && !confirm('대상자 없이 출장을 만들까요? 나중에 더할 수 있어요.')) return;
   const meals = f.mealMode === 'all' ? (f.mealAll === '' ? null : Number(f.mealAll)) : f.mealMode === 'day' ? f.mealDays : null;
   const miss = f.match.filter(x => !x.hits.length).map(x => x.raw);
-  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, lodging: f.lodging, meals, deadline: f.deadline || null, members: members.join('\n') }));
+  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, meals, deadline: f.deadline || null, members: members.join('\n') }));
   if (!r) return;
   toast(`'${r.trip.name}' 만들었어요 · 대상자 ${r.added}명${miss.length ? ` · 명단에 없는 ${miss.length}명은 빠짐` : ''}`);
   S.form = newForm(); await loadTrips(); await loadDetail(r.trip.id); render();
 }
 function addMembersDialog() {
   const dlg = $('dlg'); S.dlgMatch = [];
-  dlg.innerHTML = `<h3>대상자 추가</h3><label class="field"><span>이름 또는 사번을 붙여넣으세요</span><textarea class="in" id="dlgPaste"></textarea></label><div id="dlgMatch"></div>
+  dlg.innerHTML = `<h3>대상자 추가</h3><div class="field"><span>이름이나 사번을 입력하고 목록에서 고르세요</span>${pickerHtml('dlg', S.dlgMatch)}</div>
     <div class="acts" style="margin-top:12px"><button type="button" class="btn" id="dlgGo">추가</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
   dlg.showModal();
-  $('dlgPaste').oninput = e => { S.dlgMatch = matchPaste(e.target.value); $('dlgMatch').innerHTML = matchHtml(S.dlgMatch, 'dlg'); };
-  $('dlgMatch').onclick = e => { const b = e.target.closest('[data-unpick]'); if (b) { S.dlgMatch.splice(+b.dataset.i, 1); $('dlgMatch').innerHTML = matchHtml(S.dlgMatch, 'dlg'); } };
+  $('pk_dlg').focus();
   $('dlgX').onclick = () => dlg.close();
   $('dlgGo').onclick = async () => {
     const ids = S.dlgMatch.filter(x => x.pick).map(x => x.pick); if (!ids.length) return toast('추가할 사람이 없어요.');
