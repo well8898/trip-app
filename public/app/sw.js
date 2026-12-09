@@ -1,5 +1,5 @@
 // 앱 껍데기: 인터넷이 되면 항상 새 파일, 안 되면 마지막에 받은 파일 (설치형 앱 조건)
-const CACHE = 'trip-app-v1';
+const CACHE = 'trip-app-v2';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

@@ -2,7 +2,7 @@
 
 export const RULES = {
   DAILY_BASE: 25000,            // 일비 (1일)
-  DAILY_LONG: 30000,            // 전체 이동거리가 DAILY_LONG_KM 초과 시
+  DAILY_LONG: 30000,            // 전체 이동거리가 DAILY_LONG_KM 이상 (여비규정 별표1 비고11)
   DAILY_LONG_KM: 300,
   INNER_DAILY_LONG: 30000,      // 근무지내 4시간 이상
   INNER_DAILY_SHORT: 20000,     // 근무지내 4시간 미만
@@ -12,8 +12,40 @@ export const RULES = {
   MAX_MEALS: 3,
   MAX_ROWS: 31,
   MAX_WAYPOINTS: 5,
+  INNER_NONE_KM: 2,             // 근무지내 왕복 2km 이내는 여비 없음 (여비규정 제8조⑧)
+  INNER_KM: 12,                 // 다른 시·군이라도 12km 미만이면 근무지내 (여비규정 제3조②)
+  DEADLINE_DAYS: 14,            // 출장 끝난 다음 날부터 2주 안에 정산 (여비규정 제6조②)
+  LODGING_PEAK: 0.3,            // 성수기 등 부득이하면 상한의 30%까지 추가 (제8조⑥)
+  LODGING_RELATIVE: 40000,      // 친지 집 숙박 1박 (별표1 비고7)
 };
-export const CATEGORIES = ['근무지내', '근무지외', '국외', '기타'];
+// 숙박비 상한 (별표1)
+export const LODGING_TYPES = {
+  서울: { label: '서울', cap: 100000 },
+  광역: { label: '광역시·제주·강원·세종', cap: 80000 },
+  기타: { label: '그 밖의 지역', cap: 70000 },
+  친지: { label: '친지 집', cap: 40000 },
+};
+const METRO = ['부산', '대구', '인천', '광주', '대전', '울산', '세종', '제주', '강원'];
+const SIDO = { 서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 광주광역시: '광주', 대전광역시: '대전', 울산광역시: '울산',
+  세종특별자치시: '세종', 제주특별자치도: '제주', 강원특별자치도: '강원', 강원도: '강원', 경기도: '경기', 충청북도: '충북', 충청남도: '충남',
+  전라북도: '전북', 전북특별자치도: '전북', 전라남도: '전남', 경상북도: '경북', 경상남도: '경남' };
+const BIG_CITY = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종'];
+// 주소 → 시·군 ('대전', '경남 진주시', '경기 수원시') — 광역시는 구가 달라도 같은 시
+export function siGun(address) {
+  const t = String(address || '').replace(/^\s*\(\d{5}\)\s*/, '').trim().split(/\s+/);
+  if (!t[0]) return '';
+  const sido = SIDO[t[0]] || t[0];
+  if (BIG_CITY.includes(sido)) return sido;
+  const sg = (t[1] || '').match(/^(.+?[시군])/);
+  return sg ? sido + ' ' + sg[1] : '';
+}
+// 주소 → 숙박비 상한 구분
+export function lodgingTypeOf(address) {
+  const sido = SIDO[String(address || '').trim().split(/\s+/)[0]] || String(address || '').trim().split(/\s+/)[0];
+  return sido === '서울' ? '서울' : METRO.includes(sido) ? '광역' : sido ? '기타' : '';
+}
+export const CATEGORIES = ['근무지내', '근무지외', '국외', '기타'];   // 청구서 칸 (국외는 앱에서 받지 않음)
+export const APP_CATEGORIES = ['근무지외', '근무지내', '기타'];
 export const INNER = '근무지내';
 export const INNER_HOURS = ['4시간 이상', '4시간 미만'];
 // 교통편 (청구서 교통편 칸에 그대로 적힘)
@@ -84,20 +116,42 @@ export function computeRows(input, trip, opts) {
       no, date, origin, waypoint, destination, transport, km,
       fare: transport === CAR ? Math.round(km * opts.fuelRate) : NO_FARE.includes(transport) ? 0 : toWon(r.fare),
       meals, meal: meals * RULES.MEAL_PRICE, mealReason: String(r.mealReason || '').trim().slice(0, 100),
-      lodging: toWon(r.lodging), etc: toWon(r.etc), daily: 0,
+      lodging: toWon(r.lodging), lodgingType: LODGING_TYPES[r.lodgingType] ? r.lodgingType : '',
+      lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
+      etc: toWon(r.etc), daily: 0,
       dailyManual: String(r.daily == null ? '' : r.daily).trim() === '' ? null : toWon(r.daily),
       needsProof: move && r.needsProof === true,
     };
   });
 
-  // 일비: 날짜별 1회, 전체 이동거리 기준 (근무지내는 출장 시간 기준), 조합·법인차량이면 1일 감액
+  // 숙박비: 하룻밤 상한 (친지 집은 4만원 정액, 성수기 등 사유가 있으면 상한의 30%까지 더)
+  rows.forEach(r => {
+    if (!r.lodging) return;
+    const n = r.no + '번째 구간(' + r.date + ') 숙박비: ';
+    if (!r.lodgingType) throw new Error(n + '숙박 지역을 고르세요.');
+    if (r.lodgingType === '친지') {
+      if (!r.lodgingPlace) throw new Error(n + '친지 집에서 묵었으면 숙박지 시·군을 적으세요.');
+      r.lodging = RULES.LODGING_RELATIVE; return;
+    }
+    const cap = LODGING_TYPES[r.lodgingType].cap, peak = Math.floor(cap * (1 + RULES.LODGING_PEAK));
+    if (r.lodging > peak) throw new Error(n + LODGING_TYPES[r.lodgingType].label + ' 상한 ' + cap.toLocaleString('ko-KR') + '원(성수기 등 ' + peak.toLocaleString('ko-KR') + '원)을 넘을 수 없습니다.');
+    if (r.lodging > cap && !r.lodgingReason) throw new Error(n + '상한 ' + cap.toLocaleString('ko-KR') + '원을 넘으면 사유(성수기 등)를 적으세요.');
+    if (r.lodging <= cap) r.lodgingReason = '';
+  });
+
+  // 일비: 날짜별 1회, 전체 이동거리 300km 이상이면 3만원 (근무지내는 출장 시간 기준)
+  // 조합·법인 차량을 탄 날만 1만원 감액
   const totalKm = rows.reduce((a, r) => a + r.km, 0);
-  const unionCar = rows.some(r => r.transport === '조합차량') || !!opts.unionCar;
+  const carDays = new Set(rows.filter(r => r.transport === '조합차량').map(r => r.date));
+  if (opts.unionCar) rows.forEach(r => carDays.add(r.date));
+  const unionCar = carDays.size > 0;
   const full = opts.inner ? (opts.innerLong ? RULES.INNER_DAILY_LONG : RULES.INNER_DAILY_SHORT)
-    : totalKm > RULES.DAILY_LONG_KM ? RULES.DAILY_LONG : RULES.DAILY_BASE;
-  const rate = Math.max(0, full - (unionCar ? RULES.UNION_CAR_DAILY_CUT : 0));
+    : totalKm >= RULES.DAILY_LONG_KM ? RULES.DAILY_LONG : RULES.DAILY_BASE;
+  // 근무지내 왕복 2km 이내: 여비 없음
+  const moved = rows.filter(r => isMove(r));
+  const tooShort = !!opts.inner && moved.length > 0 && moved.every(r => r.km > 0) && totalKm <= RULES.INNER_NONE_KM;
   const seen = {};
-  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = rate; } });
+  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)); } });
   rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
 
   // 담당자가 정한 식수: 그 날짜 첫 구간에 그 끼니, 같은 날 다른 구간은 0끼. 사유를 적고 바꿨으면 그 값 + 기록
@@ -121,11 +175,12 @@ export function computeRows(input, trip, opts) {
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
   const totals = { km: Math.round(totalKm * 10) / 10, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: sum('etc') };
   totals.total = totals.fare + totals.daily + totals.lodging + totals.meal + totals.etc;
-  return { rows, totals, unionCar };
+  return { rows, totals, unionCar, tooShort };
 }
 
 // 제출 전체 검증 (구분·사유·계좌·영수증)
 export function checkClaim(c, rows, receiptsCount) {
+  if (c.category === '국외') throw new Error('국외 출장은 앱으로 청구할 수 없습니다. 담당자에게 문의하세요.');
   if (!CATEGORIES.includes(c.category)) throw new Error('구분을 선택하세요.');
   if (c.category === '기타' && !String(c.categoryEtc || '').trim()) throw new Error('구분이 기타이면 내용을 입력하세요.');
   if (rows.some(r => r.transport === CAR && r.km > 0) && !/^[1-5]\./.test(c.fareReason || '')) {
@@ -136,6 +191,18 @@ export function checkClaim(c, rows, receiptsCount) {
   if (rows.some(r => isMove(r) && RECEIPT_TRANSPORTS.includes(r.transport)) && !receiptsCount) {
     throw new Error('KTX·버스·자차를 이용한 구간이 있으면 운임 영수증을 1장 이상 첨부하세요.');
   }
+  if (c.noDouble !== true) throw new Error('공단에서 이 출장의 여비를 받지 않았는지 확인해 주세요. (사무규칙 제11조⑥)');
+}
+
+// 구분 확인: 모든 장소가 같은 시·군이면 근무지내, 다른 시·군이고 12km 이상이면 근무지외 (여비규정 제3조②)
+// places: 이동 구간마다 [주소...] (길찾기 결과). 주소를 모르면 판단하지 않음
+export function categoryCheck(category, placesPerLeg, totalKm) {
+  const all = placesPerLeg.flat();
+  if (!all.length || all.some(a => !siGun(a))) return null;
+  const set = [...new Set(all.map(siGun))];
+  if (category === '근무지외' && set.length === 1) return '모든 장소가 ' + set[0] + ' 안이라 근무지내 출장이에요. 구분을 근무지내로 바꿔 주세요.';
+  if (category === '근무지내' && set.length > 1 && totalKm >= RULES.INNER_KM) return '다른 시·군(' + set.join(', ') + ')을 오가서 근무지외 출장이에요. 구분을 근무지외로 바꿔 주세요.';
+  return null;
 }
 
 // 경로 증빙이 필요한 구간: 화면에서 거리를 고친 구간, 또는 서버 길찾기와 크게 다른 구간 (5km·10% 넘게)

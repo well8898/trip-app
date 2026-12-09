@@ -1,12 +1,13 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, computeRows, isMove, mealPlan, splitWaypoints } from './rules.js';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, LODGING_TYPES, computeRows, isMove, mealPlan, categoryCheck, lodgingTypeOf } from './rules.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
-const PHOTO_MAX_PX = 1280, PHOTO_Q = 0.8;
+// 사진: 영수증 글씨가 읽히는 선에서 작게 (긴 변 1280px, 보통 150~300KB) — 보관함 용량 아끼기
+const PHOTO_MAX_PX = 1280, PHOTO_Q = 0.72, PHOTO_MAX_BYTES = 450 * 1024;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,8 +19,8 @@ const md = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}/${dd
 const days = (s, e) => { const out = []; for (let d = new Date(s + 'T00:00:00Z'); d <= new Date(e + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10)); return out; };
 const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); };
 
-const T_LABEL = { KTX: ['KTX·기차', '승차권 사진과 금액'], 버스: ['고속·시외버스', '승차권 사진과 금액'], 자차: ['내 차', '유류비 자동 계산 · 사유 1~5 선택'],
-  조합차량: ['조합·법인 차량', '운임 없음 · 일비 하루 1만원 감액'], 동승: ['다른 사람 차 동승', '운임 없음'], 도보: ['걸어서', '운임 없음'] };
+const T_LABEL = { KTX: ['KTX·기차', '승차권 사진과 금액'], 버스: ['고속·시외버스', '승차권 사진과 금액'], 자차: ['자가용', '유류비 자동 계산 · 사유 선택'],
+  조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
 const tl = t => (T_LABEL[t] || [t])[0];
 const CAR_REASONS = [
   '1. 산간오지 도서벽지 등 대중교통수단이 없어 자가용을 이용할 수 밖에 없는 경우',
@@ -43,10 +44,16 @@ async function api(action, body = {}) {
 async function shrink(file) {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) throw new Error('사진을 읽지 못했습니다. 다른 사진으로 해 보세요.');
-  const k = Math.min(1, PHOTO_MAX_PX / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise(r => c.toBlob(r, 'image/jpeg', PHOTO_Q));
+  const enc = (px, q) => {
+    const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  };
+  let blob = await enc(PHOTO_MAX_PX, PHOTO_Q);
+  if (blob && blob.size > PHOTO_MAX_BYTES) blob = await enc(PHOTO_MAX_PX, 0.6);       // 복잡한 사진은 한 번 더 줄임
+  if (blob && blob.size > PHOTO_MAX_BYTES) blob = await enc(1024, 0.6);
+  return blob;
 }
 async function upload(file, label) {
   const blob = await shrink(file);
@@ -59,7 +66,7 @@ async function upload(file, label) {
 // ── 상태 ──
 const S = { me: null, branches: [], trips: [], view: 'boot', trip: null, f: null, cur: 0, busy: false, error: '', setup: null, done: null, routeCache: {} };
 const draftKey = id => 'trip-draft:' + S.me.emp_no + ':' + id;
-const saveDraft = () => { if (S.trip && S.f) try { localStorage.setItem(draftKey(S.trip.id), JSON.stringify({ ...S.f, savedAt: Date.now() })); } catch (_) { /* 저장 못 해도 진행 */ } };
+const saveDraft = () => { if (S.trip && S.f) try { localStorage.setItem(draftKey(S.trip.id), JSON.stringify({ ...S.f, savedAt: Date.now() })); S.savedAt = Date.now(); } catch (_) { /* 저장 못 해도 진행 */ } };
 // 저장된 초안의 사진 미리보기(blob:)는 새로 열면 사라지므로 이름만 보여 줌
 const loadDraft = id => {
   try {
@@ -67,7 +74,9 @@ const loadDraft = id => {
     if (!d || !d.legs) return null;
     const clean = p => (p && String(p.thumb).startsWith('blob:') ? { ...p, thumb: '' } : p);
     d.legs.forEach(l => { l.receipts = (l.receipts || []).map(clean); l.proof = clean(l.proof); });
-    Object.values(d.days || {}).forEach(x => { x.lodgingReceipts = (x.lodgingReceipts || []).map(clean); });
+    Object.values(d.days || {}).forEach(x => { x.lodgingReceipts = (x.lodgingReceipts || []).map(clean); x.lodgingType ??= ''; x.lodgingReason ??= ''; x.lodgingPlace ??= ''; });
+    if (d.category === '국외') d.category = '근무지외';
+    d.noDouble = false;
     return d;
   } catch (_) { return null; }
 };
@@ -81,15 +90,15 @@ function initialForm(trip) {
   const legs = ds.length === 1 ? [leg(ds[0], br, dest), leg(ds[0], dest, br)]
     : ds.map((d, i) => i === 0 ? leg(d, br, dest) : i === ds.length - 1 ? leg(d, dest, br) : leg(d, dest, dest));
   const dayInfo = {};
-  ds.forEach(d => { const p = Object.prototype.hasOwnProperty.call(plan, d) ? plan[d] : plan['*']; dayInfo[d] = { meals: p ?? 0, plan: p ?? null, mealReason: '', lodging: '', lodgingReceipts: [] }; });
-  return { category: '근무지외', categoryEtc: '', innerHours: '', legs, days: dayInfo, fareReason: '', planOk: null,
+  ds.forEach(d => { const p = Object.prototype.hasOwnProperty.call(plan, d) ? plan[d] : plan['*']; dayInfo[d] = { meals: p ?? 0, plan: p ?? null, mealReason: '', lodging: '', lodgingReceipts: [], lodgingType: '', lodgingReason: '', lodgingPlace: '' }; });
+  return { category: '근무지외', categoryEtc: '', innerHours: '', legs, days: dayInfo, fareReason: '', planOk: null, noDouble: false,
     branch: br, bank: S.me.bank || '', account: S.me.account || '', holder: S.me.holder || S.me.name, keep: [], keptFiles: [] };
 }
 // 이미 낸 청구 → 고쳐서 다시 내기
 function formFromClaim(trip, claim) {
   const f = initialForm(trip);
   const files = claim.claim_files || [];
-  f.category = claim.category; f.categoryEtc = claim.category_etc || ''; f.innerHours = claim.inner_hours || '';
+  f.category = claim.category === '국외' ? '근무지외' : claim.category; f.categoryEtc = claim.category_etc || ''; f.innerHours = claim.inner_hours || '';
   f.branch = claim.branch; f.bank = claim.bank; f.account = claim.account; f.holder = claim.holder; f.planOk = '그대로예요';
   f.fareReason = /^[1-5]\./.test(claim.fare_reason) ? claim.fare_reason : '';
   f.legs = claim.rows.map((r, i) => {
@@ -100,7 +109,8 @@ function formFromClaim(trip, claim) {
   });
   const seen = {};
   claim.rows.forEach(r => { const d = f.days[r.date]; if (!d) return;
-    if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; if (r.mealChange) d.mealReason = r.mealChange.reason; d.lodging = r.lodging ? commas(r.lodging) : ''; } });
+    if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; if (r.mealChange) d.mealReason = r.mealChange.reason; d.lodging = r.lodging ? commas(r.lodging) : '';
+      d.lodgingType = r.lodgingType || ''; d.lodgingReason = r.lodgingReason || ''; d.lodgingPlace = r.lodgingPlace || ''; } });
   f.keptFiles = files.filter(x => x.kind === 'receipt').map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
   f.keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof).map(l => l.proof.path)];
   return f;
@@ -116,7 +126,9 @@ function toRows(f) {
     const mv = moving(l);
     return { no: i + 1, date: l.date, origin: l.origin.trim(), waypoint: l.waypoint, destination: l.destination.trim(), transport: mv ? l.transport : '',
       km: mv ? num(l.km) : 0, fare: num(l.fare), etc: num(l.etc), meals: first ? d.meals : 0, mealReason: first && d.plan != null && d.meals !== d.plan ? d.mealReason : '',
-      lodging: first ? num(d.lodging) : 0, needsProof: mv && l.kmEdited };
+      lodging: first ? (d.lodgingType === '친지' ? RULES.LODGING_RELATIVE : num(d.lodging)) : 0,
+      lodgingType: first ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
+      needsProof: mv && l.kmEdited };
   });
 }
 function preview(f) {
@@ -133,6 +145,20 @@ function fareReasonOf(f) {
   if (ts.some(t => t === 'KTX' || t === '버스')) return '대중교통 이용';
   if (ts.includes('도보')) return '도보';
   return '해당없음';
+}
+
+// 구분 확인 (같은 시·군이면 근무지내) — 이동 구간 길찾기가 다 됐을 때만
+function catWarn(f, p) {
+  if (f.category === '기타' || !p || p.error) return null;
+  const mv = f.legs.filter(l => moving(l) && num(l.km) > 0);
+  if (!mv.length || mv.some(l => !l.places)) return null;
+  return categoryCheck(f.category, mv.map(l => l.places.map(x => x.address)), p.totals.km);
+}
+// 숙박 지역 기본값: 그날 마지막 도착지 주소
+function lodgingGuess(f, d) {
+  const ls = f.legs.filter(l => l.date === d && l.places);
+  const last = ls[ls.length - 1];
+  return last ? lodgingTypeOf(last.places[last.places.length - 1].address) : '';
 }
 
 // ── 길찾기 ──
@@ -183,7 +209,7 @@ const ch = (key, items, cls = '', cur) => `<div class="choices ${cls}">${items.m
   `<button type="button" class="choice ${cls ? 'c' : ''}" data-k="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}"><span class="mk"></span><span>${esc(label ?? v)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`).join('')}</div>`;
 const placeList = () => `<datalist id="places">${[S.trip?.destination, ...S.branches.map(b => b.name)].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 const thumbs = (list, where) => list.length ? `<div class="thumbs">${list.map((p, i) => `<div class="thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}">` : esc(p.name)}<button type="button" data-del="${where}" data-i="${i}" aria-label="사진 빼기">×</button></div>`).join('')}</div>` : '';
-const photoBtn = (label, attr, done) => `<label class="photo ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(label)}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요'}<input type="file" accept="image/*" hidden ${attr}></label>`;
+const photoBtn = (label, attr, done, multi = true) => `<label class="photo ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(label)}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요' + (multi ? ' (여러 장 가능)' : '')}<input type="file" accept="image/*" hidden ${multi ? 'multiple' : ''} ${attr}></label>`;
 const sigSrc = () => S.me.signatureUrl || '';
 
 // ══ 처음 설정: 소속 · 계좌 · 서명 ══
@@ -214,148 +240,191 @@ function setupScreens() {
 }
 
 // ══ 청구 흐름 ══
+// 화면마다 ok(): 다음으로 갈 수 있는지, why(): 못 가면 무엇이 빠졌는지 (아래 안내에 보임)
 function claimScreens() {
   const f = S.f;
   const mv = f.legs.map((l, i) => [l, i]).filter(([l]) => moving(l));
   const list = [
-    { id: 'cat', t: '구분', ok: () => CATEGORIES.includes(f.category) && (f.category !== INNER || INNER_HOURS.includes(f.innerHours)) && (f.category !== '기타' || f.categoryEtc.trim()),
+    { id: 'cat', t: '구분', ok: () => APP_CATEGORIES.includes(f.category) && (f.category !== INNER || INNER_HOURS.includes(f.innerHours)) && (f.category !== '기타' || f.categoryEtc.trim()),
+      why: () => f.category === INNER && !f.innerHours ? '출장 시간을 골라 주세요' : f.category === '기타' ? '기타 내용을 적어 주세요' : '구분을 골라 주세요',
       body: () => `<h2>어떤 출장이었나요?</h2><p class="sub">${esc(S.trip.name)} · ${esc(S.trip.destination)}</p>
-        ${ch('category', [['근무지외', '근무지외', '대부분 이것이에요 (다른 지역 출장)'], ['근무지내', '근무지내', '같은 시·군 안 (식비 없음)'], ['국외', '국외'], ['기타', '기타']], '', f.category)}
+        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장 (대부분 이것)'], ['근무지내', '근무지내', '같은 시·군 안, 또는 12km 미만 (식비 없음)'], ['기타', '기타']], '', f.category)}
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
-        ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}` },
+        ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
+        <p class="hint" style="text-align:left">국외 출장은 앱으로 청구하지 않아요. 담당자에게 문의하세요.</p>` },
     { id: 'plan', t: '일정', ok: () => f.legs.length > 0 && f.legs.every(l => l.origin.trim() && l.destination.trim()) && S.editLeg == null,
-      body: () => `<h2>이 일정대로 다녀오셨나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 눌러 고치세요.</p>
+      why: () => S.editLeg != null ? '수정 중인 구간을 [저장]해 주세요' : '모든 구간의 출발지와 도착지를 넣어 주세요',
+      body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
-        <button type="button" class="btn line sm" id="addLeg">+ 구간 더하기</button>
-        <label class="field"><span>소속 (출발지)</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-        ${f.branch !== S.me.branch ? `<div class="note warn">소속을 ${esc(S.me.branch || '(없음)')}에서 ${esc(f.branch)}(으)로 바꿔요. 담당자 화면에 '소속 변경'으로 보여요.</div>` : ''}` },
-    { id: 'trans', t: '교통', ok: () => mv.every(([l]) => TRANSPORTS.includes(l.transport)),
+        <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
+        <label class="field"><span>소속 (첫날 출발지)</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        ${f.branch !== S.me.branch ? `<div class="note warn">소속을 ${esc(S.me.branch || '(없음)')}에서 ${esc(f.branch)}(으)로 바꿔요. 담당자 화면에 '소속 변경'으로 표시돼요.</div>` : ''}` },
+    { id: 'trans', t: '교통', ok: () => mv.every(([l]) => TRANSPORTS.includes(l.transport)) && (!hasCar(f) || /^[1-5]\./.test(f.fareReason)),
+      why: () => mv.some(([l]) => !TRANSPORTS.includes(l.transport)) ? '구간마다 교통편을 골라 주세요' : '자가용을 이용한 사유를 골라 주세요',
       body: () => `<h2>무엇을 타고 다니셨나요?</h2><p class="sub">구간마다 골라 주세요. 첫 구간을 고르면 나머지도 같게 채워져요.</p>
         ${mv.length ? mv.map(([l, i]) => `<div class="field"><span>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</span>
           <select class="in" data-trans="${i}"><option value="">고르세요</option>${TRANSPORTS.map(t => `<option value="${t}" ${l.transport === t ? 'selected' : ''}>${esc(tl(t))} — ${esc(T_LABEL[t][1])}</option>`).join('')}</select></div>`).join('')
-          : '<div class="note ok">이동한 구간이 없어요. 다음으로 넘어가세요.</div>'}` },
-    ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), body: () => legScreen(l, i) })),
-    { id: 'reason', t: '교통', show: () => hasCar(f), ok: () => /^[1-5]\./.test(f.fareReason),
-      body: () => `<h2>내 차를 이용한 사유를 골라 주세요</h2><p class="sub">여비규정은 철도운임이 원칙이라 사유가 필요해요.</p>
-        ${ch('fareReason', CAR_REASONS.map(r => [r, r.replace(/ 경우$/, '')]), '', f.fareReason)}` },
-    { id: 'meals', t: '식사·숙박', show: () => f.category !== INNER || S.trip.lodging === '개인 부담', ok: () => mealsOk(),
+          : '<div class="note ok">이동한 구간이 없어요. [다음]을 누르세요.</div>'}
+        ${hasCar(f) ? `<div class="field" id="carReason"><span>자가용 이용 사유 — 여비규정은 철도운임이 원칙이라 사유가 필요해요</span>
+          ${ch('fareReason', CAR_REASONS.map(r => [r, r.replace(/ 경우$/, '')]), '', f.fareReason)}</div>` : ''}` },
+    ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) })),
+    { id: 'meals', t: '식사·숙박', show: () => f.category !== INNER || S.trip.lodging === '개인 부담', ok: () => !mealsWhy(), why: () => mealsWhy(),
       body: () => mealsScreen() },
-    { id: 'review', t: '확인·제출', ok: () => true, body: () => reviewScreen() },
+    { id: 'review', t: '확인·제출', ok: () => !reviewWhy(), why: () => reviewWhy(), body: () => reviewScreen() },
   ];
   return list.filter(s => !s.show || s.show());
 }
 function legCard(l, i) {
   const edit = S.editLeg === i;
-  if (!edit) return `<div class="leg"><div class="hd"><b>${md(l.date)}</b>${moving(l) ? '' : '<span class="chip">이동 없음</span>'}<button type="button" class="fix" data-edit="${i}">고치기</button></div>
+  if (!edit) return `<div class="leg"><div class="hd"><b>${md(l.date)}</b>${moving(l) ? '' : '<span class="chip">이동 없음</span>'}<button type="button" class="fix" data-edit="${i}">수정</button></div>
     <div class="way">${esc(l.origin || '(출발지)')}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination || '(도착지)')}</div></div>`;
   const ds = days(S.trip.start_date, S.trip.end_date);
-  return `<div class="leg edit"><div class="hd"><b>${i + 1}번째 구간</b><button type="button" class="fix bad" data-rm="${i}">이 구간 빼기</button></div>
+  return `<div class="leg edit"><div class="hd"><b>${i + 1}번째 구간</b><button type="button" class="fix bad" data-rm="${i}">구간 삭제</button></div>
     <label class="field"><span>날짜</span><select class="in" data-lf="date" data-i="${i}">${ds.map(d => `<option value="${d}" ${d === l.date ? 'selected' : ''}>${md(d)}</option>`).join('')}</select></label>
     <label class="field"><span>출발지</span><input class="in" list="places" data-lf="origin" data-i="${i}" value="${esc(l.origin)}" placeholder="지사 이름, 주소, 장소 이름"></label>
-    <label class="field"><span>들른 곳 (여러 곳이면 쉼표로, 없으면 비워 두세요)</span><input class="in" list="places" data-lf="waypoint" data-i="${i}" value="${esc(l.waypoint)}"></label>
+    <label class="field"><span>경유지 (여러 곳이면 쉼표로 구분, 없으면 비워 두세요)</span><input class="in" list="places" data-lf="waypoint" data-i="${i}" value="${esc(l.waypoint)}"></label>
     <label class="field"><span>도착지</span><input class="in" list="places" data-lf="destination" data-i="${i}" value="${esc(l.destination)}"></label>
-    <button type="button" class="btn sm" data-done="${i}">이대로</button></div>`;
+    <button type="button" class="btn sm" data-done="${i}">저장</button></div>`;
 }
-function legOk(l) {
-  if (!TRANSPORTS.includes(l.transport)) return false;
-  if (l.transport === CAR && !(num(l.km) > 0)) return false;
-  if (RECEIPT_TRANSPORTS.includes(l.transport) && l.transport !== CAR && !(num(l.fare) > 0)) return false;
-  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length && !S.f.keptFiles.length) return false;
-  if (proofNeeded(l) && !l.proof) return false;
-  return true;
+function legWhy(l) {
+  if (!TRANSPORTS.includes(l.transport)) return '교통편을 골라 주세요';
+  if (l.transport === CAR && !(num(l.km) > 0)) return '실제 이동거리를 넣어 주세요';
+  if ((l.transport === 'KTX' || l.transport === '버스') && !(num(l.fare) > 0)) return '운임(원)을 넣어 주세요';
+  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length && !S.f.keptFiles.length) return '승차권 사진을 올려 주세요';
+  if (proofNeeded(l) && !l.proof) return '경로 증빙(네비·지도 캡처)을 올려 주세요';
+  return '';
 }
+const legOk = l => !legWhy(l);
 function legScreen(l, i) {
   const t = l.transport, ticket = t === 'KTX' || t === '버스';
   const kk = l.kakaoKm;
-  const head = `<h2>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</h2><p class="sub">${esc(tl(t))}${l.waypoint ? ' · 들른 곳 ' + esc(l.waypoint) : ''}</p>`;
-  const route = l.routeErr ? `<div class="note bad">길찾기를 못 했어요: ${esc(l.routeErr)}<br>출발지·도착지를 정확한 주소나 장소 이름으로 고치거나, 실제 거리를 적고 경로 캡처를 올려 주세요.</div>`
-    : kk == null ? `<div class="note">길찾기 중…</div>` : (l.path && l.path.length > 1 ? `<div class="lmap" id="lmap" role="img" aria-label="길찾기 경로 지도"></div>` : '') + `<div class="card"><span class="k">카카오 길찾기 (추천 경로)</span><span><span class="km">${kk}km</span>${t === CAR ? ' · 유류비 ' + won(Math.round(num(l.km) * (S.trip.fuelRate || 307))) : ''}</span></div>`;
-  const kmBox = `${ch('kmok' + i, [['맞아요', '길찾기 거리가 맞아요'], ['달라요', '다르게 갔어요', '실제 거리와 길찾기(네비) 캡처를 받아요']], '', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
+  const head = `<h2>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</h2><p class="sub">${esc(tl(t))}${l.waypoint ? ' · 경유 ' + esc(l.waypoint) : ''}</p>`;
+  const route = l.routeErr ? `<div class="note bad">경로를 찾지 못했어요: ${esc(l.routeErr)}<br>출발지·도착지를 정확한 주소나 장소 이름으로 고치거나, 실제 거리를 넣고 경로 캡처를 올려 주세요.</div>`
+    : kk == null ? `<div class="note">경로를 찾는 중…</div>` : (l.path && l.path.length > 1 ? `<div class="lmap" id="lmap" role="img" aria-label="길찾기 경로 지도"></div>` : '') + `<div class="card"><span class="k">카카오 길찾기 (추천 경로)</span><span><span class="km">${kk}km</span>${t === CAR ? ' · 유류비 ' + won(Math.round(num(l.km) * (S.trip.fuelRate || 307))) : ''}</span></div>`;
+  const kmBox = `${ch('kmok' + i, [['맞아요', '이 거리로 청구'], ['달라요', '실제 거리 입력', '다르게 갔으면 실제 거리와 네비·지도 캡처를 받아요']], '', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
     ${l.routeErr || l.kmEdited ? `<label class="field"><span>실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}`;
   const proof = proofNeeded(l) ? `<div class="field"><span>경로 증빙 (네비·지도 캡처) — 청구서에 이 사진이 들어가요</span>
-      ${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false)}</div>` : '';
-  const receipts = RECEIPT_TRANSPORTS.includes(t) ? `<div class="field"><span>${ticket ? '승차권·영수증 사진' : '주유·통행료 영수증 사진'}${ticket ? '' : ' (청구 전체에서 1장 이상)'}</span>
+      ${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : '';
+  const receipts = RECEIPT_TRANSPORTS.includes(t) ? `<div class="field"><span>${ticket ? '승차권·영수증 사진' : '고속도로 통행·주유 영수증 사진'}${ticket ? '' : ' (청구 전체에서 1장 이상)'}</span>
       ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}
-      ${S.f.keptFiles.length && !l.receipts.length ? '<span class="k">앞서 낸 영수증도 그대로 제출돼요.</span>' : ''}</div>` : '';
+      ${S.f.keptFiles.length && !l.receipts.length ? '<span class="k">앞서 낸 영수증도 함께 제출돼요.</span>' : ''}</div>` : '';
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
   return head + route + kmBox + proof + fare + receipts + etc +
-    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(300km 넘으면 3만원)에만 쓰여요.</div>` : '');
+    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(전체 300km 이상이면 하루 3만원)에만 쓰여요.</div>` : '');
 }
-function mealsOk() {
+const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== S.trip.end_date && S.f.legs.some(l => l.date === d));
+function mealsWhy() {
   const f = S.f;
-  if (f.category !== INNER) for (const [, d] of Object.entries(f.days)) if (d.plan != null && d.meals !== d.plan && !d.mealReason.trim()) return false;
-  if (S.trip.lodging === '개인 부담') {
-    const nights = Object.values(f.days).filter(d => num(d.lodging) > 0);
-    if (nights.length && !nights.every(d => d.lodgingReceipts.length || f.keptFiles.length)) return false;
+  if (f.category !== INNER) for (const [d, x] of Object.entries(f.days)) if (x.plan != null && x.meals !== x.plan && !x.mealReason.trim()) return md(d) + ' 식수를 바꾼 사유를 적어 주세요';
+  if (S.trip.lodging === '개인 부담') for (const d of nights()) {
+    const x = f.days[d];
+    if (x.lodgingType === '친지') { if (!x.lodgingPlace.trim()) return md(d) + ' 숙박지 시·군을 적어 주세요'; continue; }
+    if (!(num(x.lodging) > 0)) continue;
+    if (!x.lodgingType) return md(d) + ' 숙박 지역을 골라 주세요';
+    const cap = LODGING_TYPES[x.lodgingType].cap;
+    if (num(x.lodging) > Math.floor(cap * (1 + RULES.LODGING_PEAK))) return md(d) + ' 숙박비가 상한을 넘어요';
+    if (num(x.lodging) > cap && !x.lodgingReason.trim()) return md(d) + ' 상한을 넘은 사유를 적어 주세요';
+    if (!x.lodgingReceipts.length && !f.keptFiles.length) return md(d) + ' 숙박 영수증을 올려 주세요';
   }
-  return true;
+  return '';
 }
 function mealsScreen() {
   const f = S.f, inner = f.category === INNER, ds = days(S.trip.start_date, S.trip.end_date), legDays = new Set(f.legs.map(l => l.date));
-  const lodging = S.trip.lodging;
-  return `<h2>${inner ? '숙박비를 적어 주세요' : '식사는 정해진 대로 했나요?'}</h2>
+  const lodging = S.trip.lodging, ns = new Set(nights());
+  return `<h2>${inner ? '숙박비를 넣어 주세요' : '식사와 숙박을 확인해 주세요'}</h2>
     <p class="sub">${inner ? '' : '담당자가 정한 끼니가 들어가 있어요. 다르면 바꾸고 사유를 적어 주세요. 1끼 8,400원, 하루 25,000원까지.'}
-    ${lodging === '조합 제공' ? ' 숙박은 조합이 제공해서 숙박비는 없어요.' : lodging === '없음' ? '' : ' 숙박비는 개인이 낸 금액과 영수증을 넣어 주세요.'}</p>
+    ${lodging === '조합 제공' ? ' 숙박은 조합이 제공해서 숙박비가 없어요.' : lodging === '없음' ? '' : ' 숙박비는 하룻밤 상한 안에서 실제 낸 금액과 영수증을 넣어 주세요. 법인카드로 결제했으면 비워 두세요.'}</p>
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d]; const changed = x.plan != null && x.meals !== x.plan;
+      if (lodging === '개인 부담' && ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
+      const cap = x.lodgingType && x.lodgingType !== '친지' ? LODGING_TYPES[x.lodgingType].cap : 0;
       return `<div class="day"><b>${md(d)}</b>
         ${inner ? '' : `<div class="stepper"><span class="k" style="min-width:52px">식사</span><button type="button" data-meal="${d}" data-dv="-1" aria-label="한 끼 빼기">−</button><output>${x.meals}끼</output><button type="button" data-meal="${d}" data-dv="1" aria-label="한 끼 더하기">+</button>
-          ${x.plan != null ? `<span class="chip ${changed ? 'warn' : 'ok'}">정한 끼니 ${x.plan}끼</span>` : ''}</div>
+          ${x.plan != null ? `<span class="chip ${changed ? 'warn' : 'ok'}">기본 ${x.plan}끼</span>` : ''}</div>
           ${changed ? `<label class="field"><span>바꾼 사유 (담당자가 봐요)</span><input class="in" data-mr="${d}" value="${esc(x.mealReason)}" placeholder="예: 점심 제공 안 됨"></label>` : ''}`}
-        ${lodging === '개인 부담' && d !== S.trip.end_date ? `<label class="field"><span>숙박비 (원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="없으면 비워 두세요"></label>
-          ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 올리기', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}` : ''}
+        ${lodging === '개인 부담' && ns.has(d) ? `<div class="field"><span>숙박 지역</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, k === '친지' ? '4만원 정액 · 영수증 없음' : '상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
+          ${x.lodgingType === '친지' ? `<label class="field"><span>숙박지 시·군 (규정상 꼭 적어야 해요)</span><input class="in" data-lplace="${d}" value="${esc(x.lodgingPlace)}" placeholder="예: 대구 수성구"></label>
+            <p class="hint" style="text-align:left">자택과 같은 시·군에 출장 간 경우에는 받을 수 없어요.</p>`
+          : x.lodgingType ? `<label class="field"><span>숙박비 (원, 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="법인카드 결제·안 묵었으면 비워 두세요"></label>
+            ${num(x.lodging) > cap ? `<label class="field"><span>상한을 넘은 사유 (성수기 등 — 상한의 30%까지, 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
+            ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 올리기', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
+            <p class="hint" style="text-align:left">두 사람 이상이 같이 묵고 내가 돈을 내지 않았으면 비워 두세요.</p>` : ''}` : ''}
       </div>`; }).join('')}`;
 }
 const photoCount = f => f.legs.reduce((a, l) => a + l.receipts.length, 0) + Object.values(f.days).reduce((a, d) => a + d.lodgingReceipts.length, 0) + f.keptFiles.length;
 const needReceipt = f => f.legs.some(l => moving(l) && RECEIPT_TRANSPORTS.includes(l.transport));
+function reviewWhy() {
+  const f = S.f, p = preview(f);
+  if (p.error) return '위 안내대로 고쳐 주세요';
+  if (catWarn(f, p)) return '구분을 고쳐 주세요';
+  if (needReceipt(f) && !photoCount(f)) return '운임 영수증을 1장 이상 올려 주세요';
+  if (!f.noDouble) return '공단 여비를 받지 않았는지 확인해 주세요';
+  return '';
+}
 function reviewScreen() {
   const f = S.f, p = preview(f);
-  if (p.error) return `<h2>고칠 곳이 있어요</h2><div class="note bad">${esc(p.error)}</div>`;
-  const t = p.totals, inner = f.category === INNER;
+  if (p.error) return `<h2>고칠 곳이 있어요</h2><div class="note bad" role="alert">${esc(p.error)}</div>${jumpBtn(p.error)}`;
+  const t = p.totals, inner = f.category === INNER, warn = catWarn(f, p);
   const photos = photoCount(f), needRc = needReceipt(f);
-  return `<h2>이대로 제출할까요?</h2>
+  return `<h2>청구 내용을 확인해 주세요</h2>
+    ${warn ? `<div class="note bad" role="alert">${esc(warn)}</div><button type="button" class="btn line sm" data-go="cat">구분 수정</button>` : ''}
+    ${p.tooShort ? '<div class="note warn">왕복 2km 이내 근거리 출장이라 근무지내 여비가 없어요 (여비규정 제8조⑧). 실제로 쓴 비용이 있으면 담당자에게 영수증을 내세요.</div>' : ''}
     <div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
       ${p.rows.map(r => `<tr><td>${md(r.date)}</td><td>${esc(r.origin)}${r.waypoint ? ' → ' + esc(r.waypoint) : ''} → ${esc(r.destination)}</td><td>${esc(r.transport ? tl(r.transport) : '-')}</td><td class="n">${r.km || ''}</td><td class="n">${r.fare ? r.fare.toLocaleString('ko-KR') : ''}</td></tr>`).join('')}
     </table></div>
     <div class="sum">
-      <div class="l"><span>구분</span><b>${esc(f.category)}${inner ? ' · ' + esc(f.innerHours) : ''}</b><button type="button" class="fix" data-go="cat">고치기</button></div>
+      <div class="l"><span>구분</span><b>${esc(f.category)}${inner ? ' · ' + esc(f.innerHours) : ''}</b><button type="button" class="fix" data-go="cat">수정</button></div>
       <div class="l"><span>이동거리</span><b>${t.km}km</b></div>
-      <div class="l"><span>운임</span><b>${won(t.fare)}</b><button type="button" class="fix" data-go="trans">고치기</button></div>
-      <div class="l"><span>일비</span><b>${won(t.daily)}${p.unionCar ? ' (조합·법인 차량 감액)' : ''}</b></div>
-      ${inner ? '' : `<div class="l"><span>식비</span><b>${won(t.meal)}</b><button type="button" class="fix" data-go="meals">고치기</button></div>`}
+      <div class="l"><span>운임</span><b>${won(t.fare)}</b><button type="button" class="fix" data-go="trans">수정</button></div>
+      <div class="l"><span>일비</span><b>${won(t.daily)}${p.unionCar ? ' (조합·법인 차량 탄 날 감액)' : ''}</b></div>
+      ${inner ? '' : `<div class="l"><span>식비</span><b>${won(t.meal)}</b><button type="button" class="fix" data-go="meals">수정</button></div>`}
       <div class="l"><span>숙박비</span><b>${S.trip.lodging === '조합 제공' ? '조합 제공 ' : ''}${won(t.lodging)}</b></div>
       ${t.etc ? `<div class="l"><span>기타(통행료 등)</span><b>${won(t.etc)}</b></div>` : ''}
       <div class="l"><span>운임청구사유</span><b style="font-size:13.5px">${esc(fareReasonOf(f) || '-')}</b></div>
       <div class="l"><span>증빙 사진</span><b>영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</b></div>
     </div>
     <div class="total"><span>총 청구금액</span><strong>${won(t.total)}</strong></div>
-    ${needRc && !photos ? '<div class="note bad">KTX·버스·내 차 구간이 있어서 영수증이 1장 이상 필요해요.</div>' : ''}
+    ${needRc && !photos ? '<div class="note bad">KTX·버스·자가용 구간이 있어서 운임 영수증이 1장 이상 필요해요.</div>' : ''}
     <div class="sum">
-      <div class="l"><span>소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">고치기</button></div>
-      <div class="l"><span>받을 계좌</span><b>${esc(f.bank)} ${esc(f.account)} (${esc(f.holder)})</b><button type="button" class="fix" id="editAcct">고치기</button></div>
+      <div class="l"><span>소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">수정</button></div>
+      <div class="l"><span>입금 계좌</span><b>${esc(f.bank)} ${esc(f.account)} (${esc(f.holder)})</b><button type="button" class="fix" id="editAcct">수정</button></div>
     </div>
     <div id="acctBox" hidden class="card">
       <label class="field"><span>은행</span><input class="in" id="f_bank" value="${esc(f.bank)}"></label>
       <label class="field"><span>계좌번호</span><input class="in" id="f_account" inputmode="numeric" value="${esc(f.account)}"></label>
       <label class="field"><span>예금주</span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
+    <label class="agree"><input type="checkbox" id="noDouble" ${f.noDouble ? 'checked' : ''}><span>이 출장의 여비를 공단에서 따로 받지 않았어요. (사무규칙 제11조⑥ 이중 지급 금지)</span></label>
     <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
-    ${S.error ? `<div class="note bad" role="alert">${esc(S.error)}</div>` : ''}
+    ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
     <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>`;
+}
+// 오류 문구에 'n번째 구간'이 있으면 그 화면으로 가는 버튼
+function jumpBtn(msg) {
+  const m = String(msg).match(/(\d+)번째 구간/), flow = screens();
+  if (!m) return '';
+  const i = +m[1] - 1, isLodg = /숙박/.test(msg);
+  const id = isLodg ? 'meals' : flow.some(s => s.id === 'leg' + i) ? 'leg' + i : 'plan';
+  return `<button type="button" class="btn line sm" data-go="${id}">그 화면으로 가서 고치기</button>`;
 }
 
 // ══ 홈 · 로그인 · 완료 ══
+const deadlineOf = t => t.deadline || addDays(t.end_date, RULES.DEADLINE_DAYS);
 function homeHtml() {
-  const due = t => { const dl = t.deadline || addDays(t.end_date, 7); const n = Math.ceil((new Date(dl) - new Date(today())) / 864e5); return n < 0 ? '마감일 지남' : n === 0 ? '오늘 마감' : `마감 D-${n}`; };
+  const due = t => { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return n < 0 ? '마감일 지남' : n === 0 ? '오늘 마감' : `마감 D-${n}`; };
   const badge = t => { const c = t.claim;
     if (t.closed) return '<span class="badge b-mute">마감</span>';
     if (!c) return `<span class="badge b-due">미제출 · ${due(t)}</span>`;
     return { '제출': '<span class="badge b-mute">제출 · 확인 중</span>', '보완요청': '<span class="badge b-bad">보완요청</span>', '확인완료': '<span class="badge b-ok">확인완료</span>', '마감': '<span class="badge b-ok">마감</span>' }[c.status] || ''; };
-  return `<h2>${esc(S.me.name)} 님, ${S.trips.some(t => !t.claim && !t.closed) ? '청구할 출장이 있어요' : '출장 목록이에요'}</h2>
-    ${S.trips.length ? S.trips.map(t => `<button type="button" class="trip" data-trip="${t.id}"><span class="r"><b>${esc(t.purpose)}</b>${badge(t)}</span>
+  // 할 일 먼저: 보완요청 → 미제출(마감 가까운 순) → 나머지(최근 출장 순)
+  const rank = t => t.claim?.status === '보완요청' && !t.closed ? 0 : !t.claim && !t.closed ? 1 : 2;
+  const list = [...S.trips].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? deadlineOf(a).localeCompare(deadlineOf(b)) : String(b.start_date).localeCompare(String(a.start_date))));
+  const todo = list.filter(t => rank(t) < 2).length;
+  return `<h2>${esc(S.me.name)} 님, ${todo ? `처리할 출장이 ${todo}건 있어요` : '출장 목록이에요'}</h2>
+    ${list.length ? list.map(t => `<button type="button" class="trip" data-trip="${t.id}"><span class="r"><b>${esc(t.purpose)}</b>${badge(t)}</span>
       <span class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 숙박 ${esc(t.lodging)}${t.claim ? ' · ' + won(t.claim.totals?.total) : ''}</span>
       ${t.claim?.status === '보완요청' ? `<span class="note bad">보완요청: ${esc(t.claim.fix_memo)}</span>` : ''}</button>`).join('')
-      : '<div class="note">아직 대상자로 들어간 출장이 없어요. 출장이 만들어지면 여기에 보여요.</div>'}
-    <p class="sub" style="margin-top:6px">${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}… <button type="button" class="fix" id="editMe">내 정보 고치기</button></p>
+      : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
+    <p class="sub" style="margin-top:6px">${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}… <button type="button" class="fix" id="editMe">내 정보 수정</button></p>
     ${S.me.is_admin ? '<a class="btn line" href="../admin/">담당자 화면</a>' : ''}
     <button type="button" class="fix" id="logout" style="align-self:center">로그아웃</button>`;
 }
@@ -369,26 +438,45 @@ function tripHtml(t, view) {
       <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR')}</b></div></div>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
-    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">고쳐서 다시 내기</button>' : '<div class="note ok">확인이 끝났어요. 고칠 게 있으면 담당자에게 말해 주세요.</div>'}`;
+    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>' : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
 }
 
+// ── 로그인 (숫자 키패드 PIN) ──
+const PRIVACY = `<details class="card"><summary><b>개인정보 수집·이용 안내</b> (눌러서 보기)</summary>
+  <p class="sub">· 수집 항목: 사번, 이름, 소속, 입금 계좌(은행·계좌번호·예금주), 서명, 출장 경로, 영수증·경로 사진<br>
+  · 이용 목적: 출장 여비 청구서 작성과 여비 지급<br>
+  · 보관 기간: 조합 회계 서류 보존 기간 동안 보관하고 지나면 지워요.<br>
+  · 동의하지 않을 수 있지만, 그 경우 앱으로 여비를 청구할 수 없어요 (종이 청구서로 청구).</p></details>`;
+const pinDots = n => `<div class="dots" aria-label="${n}자리 입력됨">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
+const keypad = () => `<div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map(k =>
+  `<button type="button" class="key ${k.length > 1 ? 'fn' : ''}" data-key="${k}" aria-label="${k === 'del' ? '한 자리 지우기' : k === 'clr' ? '모두 지우기' : k}">${k === 'del' ? '⌫' : k === 'clr' ? '전체 삭제' : k}</button>`).join('')}</div>`;
 function loginHtml() {
   const L = S.login;
-  if (L.mode === 'first') return `<h2>처음 오셨네요</h2><p class="sub">사번과 이름을 확인하고 숫자 6자리 PIN을 정해요. 다음부터는 사번과 PIN으로 들어와요.</p>
+  const err = L.err ? `<div class="note bad" role="alert">${esc(L.err)}</div>` : '';
+  if (L.mode === 'first') return `<h2>처음 사용하시나요?</h2><p class="sub">담당자에게 받은 가입 코드로 가입하고 숫자 6자리 PIN을 만들어요.</p>
     <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
     <label class="field"><span>이름</span><input class="in" id="l_name" value="${esc(L.name)}"></label>
-    <label class="field"><span>새 PIN (숫자 6자리)</span><input class="in pin" id="l_pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
-    <label class="field"><span>PIN 한 번 더</span><input class="in pin" id="l_pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
-    ${L.err ? `<div class="note bad" role="alert">${esc(L.err)}</div>` : ''}
-    <button type="button" class="btn" id="doFirst">PIN 정하고 들어가기</button>
-    <button type="button" class="fix" id="toLogin" style="align-self:center">이미 PIN이 있어요</button>`;
-  return `<h2>출장 여비 청구</h2><p class="sub">한국승강기안전공단노동조합</p>
+    <label class="field"><span>가입 코드 (6자리)</span><input class="in" id="l_code" autocapitalize="characters" autocomplete="one-time-code" maxlength="6" value="${esc(L.code || '')}" style="letter-spacing:4px;text-transform:uppercase"></label>
+    ${PRIVACY}
+    <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>
+    ${err}
+    <button type="button" class="btn" id="toPin">다음 — PIN 만들기</button>
+    <button type="button" class="fix" id="toLogin" style="align-self:center">이미 가입했어요 (로그인)</button>`;
+  if (L.mode === 'newpin' || L.mode === 'newpin2') return `<h2>${L.mode === 'newpin' ? '새 PIN 6자리를 눌러 주세요' : 'PIN을 한 번 더 눌러 주세요'}</h2>
+    <p class="sub">같은 숫자(111111)나 연속된 숫자(123456)는 쓸 수 없어요.</p>${pinDots(L.pin.length)}${err}${keypad()}
+    <button type="button" class="fix" id="toFirst" style="align-self:center">처음으로</button>`;
+  if (L.mode === 'consent') return `<h2>개인정보 수집·이용 동의</h2><p class="sub">계속 쓰려면 동의가 필요해요.</p>${PRIVACY}
+    <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>${err}
+    <button type="button" class="btn" id="doAgree">동의하고 계속</button><button type="button" class="fix" id="logout" style="align-self:center">로그아웃</button>`;
+  // 사번 입력 → PIN 키패드
+  if (!L.empOk) return `<h2>출장 여비 청구</h2><p class="sub">한국승강기안전공단노동조합</p>
     <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
-    <label class="field"><span>PIN (숫자 6자리)</span><input class="in pin" id="l_pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
-    ${L.err ? `<div class="note bad" role="alert">${esc(L.err)}</div>` : ''}
-    <button type="button" class="btn" id="doLogin">들어가기</button>
-    <button type="button" class="btn ghost" id="toFirst">처음 왔어요 (PIN 정하기)</button>
-    <p class="hint">PIN을 잊었으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
+    ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
+    <button type="button" class="btn ghost" id="toFirst">처음 사용 (가입 코드로 가입)</button>
+    <p class="hint">PIN을 잊었거나 잠겼으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
+  return `<h2>PIN 6자리를 눌러 주세요</h2><p class="sub">사번 ${esc(L.emp)} <button type="button" class="fix" id="changeEmp">다른 사번</button></p>
+    ${pinDots(L.pin.length)}${err}${L.busy ? '<div class="spin" role="status" aria-label="로그인 중"></div>' : keypad()}
+    <p class="hint">5번 틀리면 잠겨요. 잊었으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
 }
 
 // ══ 그리기 ══
@@ -399,11 +487,15 @@ function render() {
   $('back').disabled = S.view === 'login' || S.view === 'home' || S.view === 'boot';
   $('cnt').textContent = '';
   if (S.view === 'boot') { $('scr').innerHTML = '<div class="spin" role="status" aria-label="불러오는 중"></div>'; $('ttl').textContent = '출장 여비 청구'; return; }
-  if (S.view === 'login') { $('ttl').textContent = '로그인'; $('scr').innerHTML = loginHtml(); return; }
+  if (S.view === 'login') {
+    $('ttl').textContent = S.login.mode === 'login' ? '로그인' : '가입';
+    $('back').disabled = S.login.mode === 'login' && !S.login.empOk;
+    $('scr').innerHTML = loginHtml(); return;
+  }
   if (S.view === 'home') { $('ttl').textContent = '내 출장'; $('scr').innerHTML = homeHtml(); return; }
   if (S.view === 'trip') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = S.tripView ? tripHtml(S.trip, S.tripView) : '<div class="spin"></div>'; return; }
   if (S.view === 'done') {
-    $('ttl').textContent = '완료';
+    $('ttl').textContent = '제출 완료';
     $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출했어요</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 확인해요. 보완요청이 오면 출장 목록에 메모가 보여요.</p>
       <a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a><button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
     return;
@@ -419,14 +511,25 @@ function render() {
   refresh();
   if ($('pad')) bindPad();
   if ($('lmap') && S.view === 'claim') { const m = s.id.match(/^leg(\d+)$/); if (m) drawMap($('lmap'), S.f.legs[+m[1]].path); }
+  if ($('err')) $('err').scrollIntoView({ block: 'center' });
 }
+// 아래 막대: [다음] 버튼, 못 넘어가는 이유, 예상 금액·자동 저장 시각
 function refresh() {
   const flow = screens(); if (!flow.length) return;
-  const s = flow[S.cur]; let ok = !!s.ok();
-  if (s.id === 'review') { const p = preview(S.f); ok = !p.error && !S.busy && !(needReceipt(S.f) && !photoCount(S.f)); }
-  $('next').disabled = !ok || S.busy;
-  $('hint').className = 'hint';
-  $('hint').textContent = ok ? '' : s.id === 'plan' && S.editLeg != null ? '고치던 구간에서 [이대로]를 누르세요' : '위 내용을 채우면 [다음]을 누를 수 있어요';
+  const s = flow[S.cur]; const ok = !!s.ok() && !S.busy;
+  $('next').disabled = !ok;
+  $('hint').className = ok ? 'hint' : 'hint bad';
+  $('hint').textContent = ok ? '' : (s.why && s.why()) || '위 내용을 채워 주세요';
+  let info = '';
+  if (S.view === 'claim' && s.id !== 'review') {
+    const p = preview(S.f);
+    if (!p.error) info = `예상 청구금액 <b>${won(p.totals.total)}</b>`;
+  }
+  if (S.view === 'claim' && S.savedAt) {
+    const t = new Date(S.savedAt);
+    info += `${info ? ' · ' : ''}자동 저장됨 ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  }
+  $('info').innerHTML = info; $('info').hidden = !info;
 }
 const scrollTop = () => window.scrollTo({ top: 0 });
 
@@ -442,6 +545,11 @@ async function next() {
   S.cur++; saveDraft(); render(); scrollTop();
 }
 function back() {
+  if (S.view === 'login') {
+    const L = S.login; L.err = ''; L.pin = '';
+    if (L.mode === 'newpin2') L.mode = 'newpin'; else if (L.mode === 'newpin' || L.mode === 'first') L.mode = 'login'; else L.empOk = false;
+    return render();
+  }
   if (S.view === 'trip') { S.view = 'home'; return render(); }
   if (S.view === 'done') { S.view = 'home'; return loadMe().then(render); }
   if (S.cur > 0) { S.cur--; S.error = ''; render(); scrollTop(); return; }
@@ -463,16 +571,16 @@ async function submit() {
     const rows = toRows(f);
     const receipts = [
       ...f.legs.flatMap((l, i) => l.receipts.map((r, k) => ({ path: r.path, name: `${i + 1}구간 ${tl(l.transport)} ${l.transport === 'KTX' || l.transport === '버스' ? '승차권' : '영수증'}${l.receipts.length > 1 ? ' ' + (k + 1) : ''} (${md(l.date)})` }))),
-      ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
+      ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingType === '친지' ? [] : x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
     ].filter(r => !String(r.path).startsWith(S.trip.id));
     const proofs = f.legs.map((l, i) => l.proof && !l.proof.kept ? { row: i, path: l.proof.path, name: `${i + 1}구간 경로 캡처` } : null).filter(Boolean);
     const keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path)];
-    const r = await api('submit', { trip_id: S.trip.id, category: f.category, categoryEtc: f.categoryEtc, innerHours: f.innerHours,
+    const r = await api('submit', { trip_id: S.trip.id, category: f.category, categoryEtc: f.categoryEtc, innerHours: f.innerHours, noDouble: f.noDouble === true,
       fareReason: fareReasonOf(f), branch: f.branch, bank: f.bank, account: f.account, holder: f.holder, rows, receipts, proofs, keep });
     dropDraft(S.trip.id);
     S.done = r; S.view = 'done';
   } catch (e) { S.error = e.message; }
-  S.busy = false; render(); scrollTop();
+  S.busy = false; render(); if (S.view === 'done') scrollTop();
 }
 
 // ══ 화면 안 눌림 ══
@@ -480,13 +588,16 @@ $('next').onclick = () => next();
 $('back').onclick = () => back();
 $('scr').addEventListener('click', async e => {
   const el = e.target.closest('button, [data-trip]'); if (!el) return;
-  const f = S.f;
+  const f = S.f, L = S.login;
   // 로그인
-  if (el.id === 'toFirst') { S.login.mode = 'first'; S.login.err = ''; return render(); }
-  if (el.id === 'toLogin') { S.login.mode = 'login'; S.login.err = ''; return render(); }
-  if (el.id === 'doLogin') return doLogin();
-  if (el.id === 'doFirst') return doFirst();
-  if (el.id === 'logout') { await sb.auth.signOut(); S.me = null; S.login = { mode: 'login', emp: '', name: '', err: '' }; S.view = 'login'; return render(); }
+  if (el.id === 'toFirst') { Object.assign(L, { mode: 'first', err: '', pin: '', pin1: '' }); return render(); }
+  if (el.id === 'toLogin') { Object.assign(L, { mode: 'login', err: '', pin: '', empOk: false }); return render(); }
+  if (el.id === 'toPinLogin') { L.emp = $('l_emp').value.trim(); if (!L.emp) { L.err = '사번을 넣어 주세요.'; return render(); } L.empOk = true; L.err = ''; L.pin = ''; return render(); }
+  if (el.id === 'changeEmp') { L.empOk = false; L.pin = ''; L.err = ''; return render(); }
+  if (el.id === 'toPin') return toNewPin();
+  if (el.dataset.key) return pinKey(el.dataset.key);
+  if (el.id === 'doAgree') return doAgree();
+  if (el.id === 'logout') { await sb.auth.signOut(); S.me = null; S.login = { mode: 'login', emp: L?.emp || '', name: '', err: '', pin: '', empOk: !!L?.emp }; S.view = 'login'; return render(); }
   if (el.id === 'editMe') return startSetup();
   if (el.id === 'home') { S.view = 'home'; await loadMe(); return render(); }
   if (el.dataset.trip) return openTrip(el.dataset.trip);
@@ -498,14 +609,15 @@ $('scr').addEventListener('click', async e => {
   if (el.classList.contains('choice')) {
     const k = el.dataset.k, v = el.dataset.v;
     if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; S.setup.branch = ''; } return render(); }
-    const m = k.match(/^kmok(\d+)$/);
+    const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/);
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
+    else if (lt) { const d = f.days[lt[1]]; d.lodgingType = v; if (v === '친지') d.lodging = ''; }
     else f[k] = v;
     saveDraft(); return render();
   }
   if (el.dataset.go) { S.cur = screens().findIndex(s => s.id === el.dataset.go); S.error = ''; render(); return scrollTop(); }
   if (el.id === 'editAcct') { $('acctBox').hidden = !$('acctBox').hidden; return; }
-  // 일정 고치기
+  // 일정 수정
   if (el.dataset.edit != null) { S.editLeg = +el.dataset.edit; return render(); }
   if (el.dataset.done != null) { S.editLeg = null; sortLegs(); saveDraft(); return render(); }
   if (el.dataset.rm != null) { f.legs.splice(+el.dataset.rm, 1); S.editLeg = null; saveDraft(); return render(); }
@@ -529,25 +641,41 @@ const sortLegs = () => { S.f.legs = S.f.legs.map((l, i) => [l, i]).sort((a, b) =
 
 $('scr').addEventListener('input', e => {
   const t = e.target, f = S.f, st = S.setup;
-  if (S.view === 'login') return;
+  if (S.view === 'login') {
+    if (t.id === 'l_emp') S.login.emp = t.value.trim();
+    if (t.id === 'l_name') S.login.name = t.value;
+    if (t.id === 'l_code') S.login.code = t.value.toUpperCase();
+    if (t.id === 'l_agree') S.login.agree = t.checked;
+    return;
+  }
   if (S.view === 'setup') {
     if (t.id === 'brSel') st.branch = t.value;
     if (t.id.startsWith('s_')) st[t.id.slice(2)] = t.value;
     return refresh();
   }
   if (t.id === 'categoryEtc') f.categoryEtc = t.value;
+  if (t.id === 'noDouble') { f.noDouble = t.checked; saveDraft(); return refresh(); }
   if (t.id === 'fBranch') { const old = f.branch; f.branch = t.value; f.legs.forEach(l => { if (l.origin === old) l.origin = t.value; if (l.destination === old) l.destination = t.value; }); saveDraft(); return render(); }
-  if (t.dataset.lf) { const l = f.legs[+t.dataset.i]; l[t.dataset.lf] = t.value; l.kakaoKm = null; l.routeErr = ''; l.path = null; }
+  if (t.dataset.lf) { const l = f.legs[+t.dataset.i]; l[t.dataset.lf] = t.value; l.kakaoKm = null; l.routeErr = ''; l.path = null; l.places = null; }
   if (t.dataset.trans != null) {
     const i = +t.dataset.trans; f.legs[i].transport = t.value;
     const mv = f.legs.filter(moving); if (mv[0] === f.legs[i]) mv.forEach(l => { if (!l.transport) l.transport = t.value; });
-    saveDraft(); return render();
+    saveDraft(); render();
+    if (t.value === CAR && $('carReason')) $('carReason').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
   }
   if (t.dataset.lkm != null) { f.legs[+t.dataset.lkm].km = t.value.replace(/[^\d.]/g, ''); }
   if (t.dataset.lfare != null) { t.value = commas(t.value); f.legs[+t.dataset.lfare].fare = t.value; }
   if (t.dataset.letc != null) { t.value = commas(t.value); f.legs[+t.dataset.letc].etc = t.value; }
   if (t.dataset.mr) f.days[t.dataset.mr].mealReason = t.value;
-  if (t.dataset.lodg) { t.value = commas(t.value); const d = f.days[t.dataset.lodg], had = num(d.lodging) > 0; d.lodging = t.value; if (had !== num(d.lodging) > 0) { saveDraft(); return render(); } }
+  if (t.dataset.lplace) f.days[t.dataset.lplace].lodgingPlace = t.value;
+  if (t.dataset.lreason) f.days[t.dataset.lreason].lodgingReason = t.value;
+  if (t.dataset.lodg) {
+    t.value = commas(t.value); const d = f.days[t.dataset.lodg];
+    const cap = LODGING_TYPES[d.lodgingType]?.cap || 0, before = [num(d.lodging) > 0, num(d.lodging) > cap];
+    d.lodging = t.value;
+    if (before[0] !== num(d.lodging) > 0 || before[1] !== num(d.lodging) > cap) { saveDraft(); render(); const el = document.querySelector(`[data-lodg="${t.dataset.lodg}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } return; }
+  }
   if (['f_bank', 'f_account', 'f_holder'].includes(t.id)) f[t.id.slice(2)] = t.value;
   saveDraft(); refresh();
 });
@@ -557,7 +685,7 @@ $('scr').addEventListener('change', async e => {
     const lab = t.closest('.photo'); lab?.classList.add('busy');
     const f = S.f;
     try {
-      for (const file of [...t.files]) {
+      for (const file of [...t.files].slice(0, 10)) {
         if (t.dataset.rc != null) f.legs[+t.dataset.rc].receipts.push(await upload(file, '영수증'));
         else if (t.dataset.proof != null) f.legs[+t.dataset.proof].proof = await upload(file, '경로 캡처');
         else if (t.dataset.lr) f.days[t.dataset.lr].lodgingReceipts.push(await upload(file, '숙박 영수증'));
@@ -569,7 +697,15 @@ $('scr').addEventListener('change', async e => {
   if (t.dataset.lkm != null) { const l = S.f.legs[+t.dataset.lkm]; l.km = num(t.value); saveDraft(); render(); }
   if (t.id === 'brSel') render();
 });
-$('scr').addEventListener('keydown', e => { if (e.key === 'Enter' && S.view === 'login') { e.preventDefault(); (S.login.mode === 'first' ? doFirst : doLogin)(); } });
+$('scr').addEventListener('keydown', e => {
+  if (S.view !== 'login') return;
+  if (e.key === 'Enter') { e.preventDefault(); const b = $('toPinLogin') || $('toPin') || $('doAgree'); if (b) b.click(); }
+});
+// 키보드 숫자로도 PIN 입력
+document.addEventListener('keydown', e => {
+  if (S.view !== 'login' || !document.querySelector('.keypad') || e.target.tagName === 'INPUT') return;
+  if (/^\d$/.test(e.key)) pinKey(e.key); else if (e.key === 'Backspace') pinKey('del');
+});
 
 function bindPad() {
   const pad = $('pad'), ctx = pad.getContext('2d'); let on = false;
@@ -582,26 +718,56 @@ function bindPad() {
 }
 
 // ══ 로그인 ══
+function pinKey(k) {
+  const L = S.login; if (L.busy) return;
+  if (k === 'del') L.pin = L.pin.slice(0, -1); else if (k === 'clr') L.pin = ''; else if (L.pin.length < 6) L.pin += k;
+  if (L.pin.length) L.err = '';
+  render();
+  if (L.pin.length === 6) setTimeout(() => (L.mode === 'login' ? doLogin() : L.mode === 'newpin' ? pinStep1() : doFirst()), 120);
+}
+const rememberEmp = emp => { try { localStorage.setItem('trip-emp', emp); } catch (_) { /* 무시 */ } };
+async function signIn(cred) {
+  const { error } = await sb.auth.signInWithPassword({ email: cred.email, password: cred.password });
+  if (error) throw new Error('로그인하지 못했어요: ' + error.message);
+}
 async function doLogin() {
-  const L = S.login; L.emp = $('l_emp').value.trim(); const pin = $('l_pin').value.trim();
-  if (!L.emp || !/^\d{6}$/.test(pin)) { L.err = '사번과 숫자 6자리 PIN을 넣어 주세요.'; return render(); }
-  const { error } = await sb.auth.signInWithPassword({ email: L.emp + '@trip.local', password: pin });
-  if (error) { L.err = /Invalid login/.test(error.message) ? '사번이나 PIN이 맞지 않아요. 처음이면 [처음 왔어요]를 누르세요.' : '로그인하지 못했어요: ' + error.message; return render(); }
-  try { localStorage.setItem('trip-emp', L.emp); } catch (_) { /* 무시 */ }
+  const L = S.login; L.busy = true; render();
+  try { await signIn(await api('login', { emp_no: L.emp, pin: L.pin })); }
+  catch (e) { L.busy = false; L.pin = ''; L.err = e.message; return render(); }
+  L.busy = false; L.pin = ''; rememberEmp(L.emp);
   await afterLogin();
 }
-async function doFirst() {
-  const L = S.login; L.emp = $('l_emp').value.trim(); L.name = $('l_name').value.trim();
-  const pin = $('l_pin').value.trim(), pin2 = $('l_pin2').value.trim();
+function toNewPin() {
+  const L = S.login;
+  L.emp = $('l_emp').value.trim(); L.name = $('l_name').value.trim(); L.code = $('l_code').value.trim().toUpperCase(); L.agree = $('l_agree').checked;
   if (!L.emp || !L.name) { L.err = '사번과 이름을 넣어 주세요.'; return render(); }
-  if (!/^\d{6}$/.test(pin)) { L.err = 'PIN은 숫자 6자리예요.'; return render(); }
-  if (pin !== pin2) { L.err = '두 PIN이 달라요. 다시 넣어 주세요.'; return render(); }
-  try { await api('activate', { emp_no: L.emp, name: L.name, pin }); }
-  catch (e) { L.err = e.message; return render(); }
-  const { error } = await sb.auth.signInWithPassword({ email: L.emp + '@trip.local', password: pin });
-  if (error) { L.err = '로그인하지 못했어요: ' + error.message; return render(); }
-  try { localStorage.setItem('trip-emp', L.emp); } catch (_) { /* 무시 */ }
+  if (!/^[A-Z0-9]{6}$/.test(L.code)) { L.err = '가입 코드 6자리를 넣어 주세요. 담당자에게 받을 수 있어요.'; return render(); }
+  if (!L.agree) { L.err = '개인정보 수집·이용에 동의해야 가입할 수 있어요.'; return render(); }
+  Object.assign(L, { mode: 'newpin', pin: '', pin1: '', err: '' }); render();
+}
+function pinStep1() {
+  const L = S.login, p = L.pin;
+  if (/^(\d)\1{5}$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p)) { L.pin = ''; L.err = '같은 숫자나 연속된 숫자는 쓸 수 없어요.'; return render(); }
+  Object.assign(L, { mode: 'newpin2', pin1: p, pin: '' }); render();
+}
+async function doFirst() {
+  const L = S.login;
+  if (L.pin !== L.pin1) { Object.assign(L, { mode: 'newpin', pin: '', pin1: '', err: '두 PIN이 달라요. 처음부터 다시 눌러 주세요.' }); return render(); }
+  L.busy = true; render();
+  try { await signIn(await api('activate', { emp_no: L.emp, name: L.name, code: L.code, pin: L.pin, agree: true })); }
+  catch (e) {
+    L.busy = false;
+    Object.assign(L, /PIN/.test(e.message) && !/가입|코드|이름/.test(e.message) ? { mode: 'newpin', pin: '', pin1: '', err: e.message } : { mode: 'first', pin: '', pin1: '', err: e.message });
+    return render();
+  }
+  L.busy = false; L.pin = ''; L.pin1 = ''; rememberEmp(L.emp);
   await afterLogin();
+}
+async function doAgree() {
+  const L = S.login;
+  if (!$('l_agree').checked) { L.err = '동의해야 계속 쓸 수 있어요.'; return render(); }
+  try { await api('agree'); S.me.privacyAgreed = true; } catch (e) { L.err = e.message; return render(); }
+  afterLogin();
 }
 async function loadMe() {
   const r = await api('me');
@@ -617,8 +783,9 @@ function startSetup() {
 }
 async function afterLogin() {
   S.view = 'boot'; render();
-  try { await loadMe(); }
-  catch (e) { await sb.auth.signOut(); S.login = { mode: 'login', emp: '', name: '', err: e.message }; S.view = 'login'; return render(); }
+  try { if (!S.me) await loadMe(); }
+  catch (e) { await sb.auth.signOut(); S.login = { mode: 'login', emp: S.login?.emp || '', name: '', err: e.message, pin: '', empOk: false }; S.view = 'login'; return render(); }
+  if (!S.me.privacyAgreed) { S.login = { ...S.login, mode: 'consent', err: '', agree: false }; S.view = 'login'; return render(); }
   if (!S.me.branch || !S.me.account || !S.me.hasSignature) return startSetup();
   S.view = 'home'; render();
 }
@@ -640,7 +807,7 @@ async function openTrip(id) {
 // ── 시작 ──
 (async () => {
   let emp = ''; try { emp = localStorage.getItem('trip-emp') || ''; } catch (_) { /* 무시 */ }
-  S.login = { mode: 'login', emp, name: '', err: '' };
+  S.login = { mode: 'login', emp, name: '', err: '', pin: '', empOk: !!emp };
   const { data } = await sb.auth.getSession();
   if (data.session) return afterLogin();
   S.view = 'login'; render();
