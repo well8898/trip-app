@@ -366,12 +366,13 @@ function reviewScreen() {
   if (p.error) return `<h2>고칠 곳이 있어요</h2><div class="note bad" role="alert">${esc(p.error)}</div>${jumpBtn(p.error)}`;
   const t = p.totals, inner = f.category === INNER, warn = catWarn(f, p);
   const photos = photoCount(f), needRc = needReceipt(f);
-  return `<h2>청구 내용을 확인해 주세요</h2>
+  return `<h2>청구 내용 확인</h2><p class="sub">${esc(S.trip.purpose)} · ${md(S.trip.start_date)}${S.trip.end_date !== S.trip.start_date ? ' ~ ' + md(S.trip.end_date) : ''}</p>
+    <div class="total"><span>청구 금액</span><strong>${won(t.total)}</strong><small>${t.km}km · 영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</small></div>
     ${warn ? `<div class="note bad" role="alert">${esc(warn)}</div><button type="button" class="btn line sm" data-go="cat">구분 수정</button>` : ''}
     ${p.tooShort ? '<div class="note warn">왕복 2km 이내 근거리 출장이라 근무지내 여비가 없어요 (여비규정 제8조⑧). 실제로 쓴 비용이 있으면 담당자에게 영수증을 내세요.</div>' : ''}
-    <div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
+    <details class="card"><summary><b>구간 ${p.rows.filter(r => r.transport).length}개</b> <span class="k">(눌러서 보기)</span></summary><div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
       ${p.rows.map(r => `<tr><td>${md(r.date)}</td><td>${esc(r.origin)}${r.waypoint ? ' → ' + esc(r.waypoint) : ''} → ${esc(r.destination)}</td><td>${esc(r.transport ? tl(r.transport) : '-')}</td><td class="n">${r.km || ''}</td><td class="n">${r.fare ? r.fare.toLocaleString('ko-KR') : ''}</td></tr>`).join('')}
-    </table></div>
+    </table></div></details>
     <div class="sum">
       <div class="l"><span>구분</span><b>${esc(f.category)}${inner ? ' · ' + esc(f.innerHours) : ''}</b><button type="button" class="fix" data-go="cat">수정</button></div>
       <div class="l"><span>이동거리</span><b>${t.km}km</b></div>
@@ -383,7 +384,6 @@ function reviewScreen() {
       <div class="l"><span>운임청구사유</span><b style="font-size:13.5px">${esc(fareReasonOf(f) || '-')}</b></div>
       <div class="l"><span>증빙 사진</span><b>영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</b></div>
     </div>
-    <div class="total"><span>총 청구금액</span><strong>${won(t.total)}</strong></div>
     ${needRc && !photos ? '<div class="note bad">KTX·버스·자가용 구간이 있어서 운임 영수증이 1장 이상 필요해요.</div>' : ''}
     <div class="sum">
       <div class="l"><span>소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">수정</button></div>
@@ -411,22 +411,33 @@ function jumpBtn(msg) {
 const deadlineOf = t => t.deadline || addDays(t.end_date, RULES.DEADLINE_DAYS);
 function homeHtml() {
   const due = t => { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return n < 0 ? '마감일 지남' : n === 0 ? '오늘 마감' : `마감 D-${n}`; };
-  const badge = t => { const c = t.claim;
-    if (t.closed) return '<span class="badge b-mute">마감</span>';
-    if (!c) return `<span class="badge b-due">미제출 · ${due(t)}</span>`;
-    return { '제출': '<span class="badge b-mute">제출 · 확인 중</span>', '보완요청': '<span class="badge b-bad">보완요청</span>', '확인완료': '<span class="badge b-ok">확인완료</span>', '마감': '<span class="badge b-ok">마감</span>' }[c.status] || ''; };
   // 할 일 먼저: 보완요청 → 미제출(마감 가까운 순) → 나머지(최근 출장 순)
   const rank = t => t.claim?.status === '보완요청' && !t.closed ? 0 : !t.claim && !t.closed ? 1 : 2;
   const list = [...S.trips].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? deadlineOf(a).localeCompare(deadlineOf(b)) : String(b.start_date).localeCompare(String(a.start_date))));
   const todo = list.filter(t => rank(t) < 2).length;
-  return `<h2>${esc(S.me.name)} 님, ${todo ? `처리할 출장이 ${todo}건 있어요` : '출장 목록이에요'}</h2>
-    ${list.length ? list.map(t => `<button type="button" class="trip" data-trip="${t.id}"><span class="r"><b>${esc(t.purpose)}</b>${badge(t)}</span>
-      <span class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 숙박 ${esc(t.lodging)}${t.claim ? ' · ' + won(t.claim.totals?.total) : ''}</span>
-      ${t.claim?.status === '보완요청' ? `<span class="note bad">보완요청: ${esc(t.claim.fix_memo)}</span>` : ''}</button>`).join('')
-      : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
-    <p class="sub" style="margin-top:6px">${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}… <button type="button" class="fix" id="editMe">내 정보 수정</button></p>
-    ${S.me.is_admin ? '<a class="btn line" href="../admin/">담당자 화면</a>' : ''}
-    <button type="button" class="fix" id="logout" style="align-self:center">로그아웃</button>`;
+  // 카드 왼쪽 동그라미: 보완요청 !, 미제출 D-n, 확인 중 …, 확인완료 ✓
+  const icon = t => { const c = t.claim;
+    if (!t.closed && c?.status === '보완요청') return '<span class="ico bad" aria-hidden="true">!</span>';
+    if (!t.closed && !c) { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return `<span class="ico" aria-hidden="true">${n < 0 ? '지남' : 'D-' + n}</span>`; }
+    if (c?.status === '확인완료' || c?.status === '마감') return '<span class="ico ok" aria-hidden="true">✓</span>';
+    return '<span class="ico mute" aria-hidden="true">…</span>'; };
+  const status = t => { const c = t.claim;
+    if (t.closed && !c) return '<span class="st">마감</span>';
+    if (!c) return `<span class="st due">미제출 · ${due(t)}</span>`;
+    return { '제출': '<span class="st">제출 · 확인 중</span>', '보완요청': '<span class="st bad">보완요청</span>', '확인완료': '<span class="st">확인완료</span>', '마감': '<span class="st">마감</span>' }[c.status] || ''; };
+  const when = t => `${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''}`;
+  const card = t => `<button type="button" class="trip" data-trip="${t.id}"><span class="hd">${icon(t)}<span class="tx"><b>${esc(t.purpose)}</b>
+      <span>${status(t)} <span class="st">· ${when(t)} · ${esc(t.destination)}</span></span></span>${t.claim?.totals ? `<b style="flex:none;font-size:15px">${won(t.claim.totals.total)}</b>` : ''}</span>
+      ${t.claim?.status === '보완요청' && !t.closed ? `<span class="memo">${esc(t.claim.fix_memo || '담당자 메모를 확인해 주세요.')}</span><span class="pill">수정 후 재제출</span>` : ''}</button>`;
+  const now = list.filter(t => rank(t) < 2), past = list.filter(t => rank(t) === 2);
+  return `<h1>내 출장</h1><p class="sub">${todo ? `처리할 출장 ${todo}건 · ` : ''}${esc(S.me.name)} 님</p>
+    ${list.length ? '' : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
+    ${now.map(card).join('')}
+    ${past.length ? `<div class="sect">지난 출장</div>${past.map(card).join('')}` : ''}
+    <div class="sect">내 정보</div>
+    <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
+      ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
+      <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>`;
 }
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -485,14 +496,14 @@ function render() {
   const flow = screens();
   $('foot').hidden = !flow.length; $('barW').hidden = !flow.length;
   $('back').disabled = S.view === 'login' || S.view === 'home' || S.view === 'boot';
-  $('cnt').textContent = '';
+  $('cnt').textContent = ''; $('top').classList.remove('home');
   if (S.view === 'boot') { $('scr').innerHTML = '<div class="spin" role="status" aria-label="불러오는 중"></div>'; $('ttl').textContent = '출장 여비 청구'; return; }
   if (S.view === 'login') {
     $('ttl').textContent = S.login.mode === 'login' ? '로그인' : '가입';
     $('back').disabled = S.login.mode === 'login' && !S.login.empOk;
     $('scr').innerHTML = loginHtml(); return;
   }
-  if (S.view === 'home') { $('ttl').textContent = '내 출장'; $('scr').innerHTML = homeHtml(); return; }
+  if (S.view === 'home') { $('ttl').textContent = '내 출장'; $('top').classList.add('home'); $('scr').innerHTML = homeHtml(); return; }
   if (S.view === 'trip') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = S.tripView ? tripHtml(S.trip, S.tripView) : '<div class="spin"></div>'; return; }
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
