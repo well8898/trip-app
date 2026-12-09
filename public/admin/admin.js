@@ -152,7 +152,7 @@ function detailHtml() {
 
 // ══ 직원 탭 ══
 const appUrl = () => new URL('../app/', location.href).href;
-const empState = e => !e.active ? '퇴직·제외' : e.locked ? '잠김' : e.activated ? '가입' : e.join_code ? '코드 발급' : '미가입';
+const empState = e => !e.active ? '퇴직·제외' : e.locked ? '잠김' : e.activated ? '가입' : '미가입';
 function staffTab() {
   const q = S.staffQ.trim(), F = S.staffF;
   const list = S.emps.filter(e => (F === '전체' || empState(e) === F) && (!q || e.name.includes(q) || e.emp_no.includes(q) || String(e.branch || '').includes(q)));
@@ -175,16 +175,15 @@ function staffTab() {
       <button type="button" class="btn" id="impSave" ${p.total ? '' : 'disabled'}>${p.total}명 저장</button></div>` : ''}
   </section>
   <section class="panel"><h2>직원 ${S.emps.length}명</h2>
-    <div class="acts">${['전체', '미가입', '코드 발급', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
+    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
     <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
-      ${cnt('미가입') ? `<button type="button" class="btn sm" id="codesNew">미가입 ${cnt('미가입')}명 가입 코드 만들기</button>` : ''}
-      ${cnt('코드 발급') ? `<button type="button" class="btn line sm" id="codesList">발급한 코드 보기</button>` : ''}</div>
+      ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
     <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
       ${list.slice(0, 400).map(e => { const s = empState(e);
         return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
-        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', '코드 발급': 'b-sub', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span>${s === '코드 발급' ? `<br><span class="k">${esc(e.join_code)} · ~${md(String(e.join_code_expires).slice(0, 10))}</span>` : ''}</td>
+        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
         <td>${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="lk2 bad" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>`
-          : `<button type="button" class="lk2" data-code="${esc(e.emp_no)}">${e.join_code ? '코드 다시 만들기' : '가입 코드 만들기'}</button>`}</td></tr>`; }).join('')}
+          : ''}</td></tr>`; }).join('')}
     </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section></div>`;
 }
 
@@ -283,13 +282,11 @@ $('main').addEventListener('click', async e => {
   // 직원
   if (el.id === 'impPrev') return previewImport();
   if (el.id === 'impSave') return saveImport();
-  if (el.id === 'codesNew') { if (!confirm('아직 가입하지 않고 코드도 없는 사람에게 가입 코드를 만들까요? (30일 유효)')) return; const r = await run(() => api('admin.issue_codes', {})); if (r) { await loadEmps(); render(); codesDialog(r.codes); } return; }
-  if (el.id === 'codesList') return codesDialog(S.emps.filter(x => empState(x) === '코드 발급').map(x => ({ ...x, code: x.join_code, expires: x.join_code_expires })));
-  if (el.dataset.code) { const r = await run(() => api('admin.issue_codes', { emp_nos: [el.dataset.code] })); if (r) { await loadEmps(); render(); codesDialog(r.codes); } return; }
+  if (el.id === 'joinMsg') return copy(`[출장 여비 앱 안내]\n출장 여비는 이제 앱으로 청구해요.\n앱 주소: ${appUrl()}\n→ [처음 사용]을 누르고 사번·이름을 넣은 뒤 숫자 6자리 PIN을 만드세요.\n휴대폰에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.`, '가입 안내 문구를 복사했어요');
   if (el.dataset.reset) {
-    if (!confirm(`${el.dataset.name} 님의 PIN을 초기화할까요?\n잠금도 풀리고, 새 가입 코드로 다시 가입해야 해요.`)) return;
+    if (!confirm(`${el.dataset.name} 님의 PIN을 초기화할까요?\n잠금도 풀리고, 직원이 [처음 사용]으로 사번·이름을 넣고 PIN을 다시 만들면 돼요.`)) return;
     const r = await run(() => api('admin.reset_pin', { emp_no: el.dataset.reset }));
-    if (r) { await loadEmps(); render(); codesDialog([r]); } return;
+    if (r) { await loadEmps(); render(); toast(`${r.name} 님 PIN을 초기화했어요. [처음 사용]으로 다시 가입하면 돼요.`); } return;
   }
   // 설정
   if (el.id === 'fuelSave') { await run(() => api('admin.set_fuel', { start_date: $('fuelDate').value, rate: $('fuelRate').value, note: $('fuelNote').value }), '저장했어요'); await run(loadSettings); return render(); }
@@ -372,7 +369,7 @@ function deadlineDialog() {
 const dlText = t => { const d = t.deadline || addDays(t.end_date, 14); const [, m, dd] = d.split('-').map(Number); return `${m}월 ${dd}일`; };
 function remindMsg() {
   const t = S.detail.trip, miss = S.detail.people.filter(p => !p.claim);
-  return `[출장 여비 청구 안내]\n'${t.name}' 출장 여비를 아직 청구하지 않으셨어요.\n마감: ${dlText(t)}까지\n대상: ${miss.map(p => p.name).join(', ')}\n\n앱에서 청구해 주세요: ${appUrl()}\n(처음이면 담당자에게 받은 가입 코드로 가입)`;
+  return `[출장 여비 청구 안내]\n'${t.name}' 출장 여비를 아직 청구하지 않으셨어요.\n마감: ${dlText(t)}까지\n대상: ${miss.map(p => p.name).join(', ')}\n\n앱에서 청구해 주세요: ${appUrl()}\n(처음이면 [처음 사용]에서 사번·이름으로 가입)`;
 }
 function fixMsg(p) {
   const t = S.detail.trip;
@@ -397,27 +394,6 @@ function fixDialog(id, name) {
       await reload();
       const p = S.detail.people.find(x => x.claim?.id === id);
       if (p) msgDialog('보완요청을 보냈어요 — 알림 문구', fixMsg(p)); else dlg.close();
-    }
-  };
-}
-// 가입 코드 안내
-function codesDialog(list) {
-  const dlg = $('dlg');
-  if (!list.length) return toast('만들 사람이 없어요.');
-  const msg = c => `[출장 여비 앱 가입 안내]\n${c.name} 님 (사번 ${c.emp_no})\n가입 코드: ${c.code}\n${c.expires ? '기한: ' + md(String(c.expires).slice(0, 10)) + '까지\n' : ''}앱 주소: ${appUrl()}\n→ [처음 사용]을 누르고 사번·이름·가입 코드를 넣은 뒤 PIN 6자리를 만드세요.`;
-  S.codes = list;
-  dlg.innerHTML = `<h3>가입 코드 ${list.length}명</h3><p class="k" style="margin:0 0 8px">한 사람씩 문구를 복사해 보내거나, 엑셀로 받아 나눠 주세요. 코드는 한 번 쓰면 사라져요.</p>
-    <ul class="mlist" style="max-height:320px">${list.map((c, i) => `<li><b>${esc(c.name)}</b> <span class="k">${esc(c.branch || '')} · ${esc(c.emp_no)}</span> <code style="font-size:15px;letter-spacing:2px">${esc(c.code)}</code><button type="button" class="lk2 r" data-cmsg="${i}">문구 복사</button></li>`).join('')}</ul>
-    <div class="acts" style="margin-top:12px">${list.length > 1 ? '<button type="button" class="btn" id="codeXlsx">엑셀로 받기</button>' : `<button type="button" class="btn" data-cmsg="0">안내 문구 복사</button>`}<button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
-  dlg.showModal();
-  dlg.onclick = async e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'dlgX') return dlg.close();
-    if (b.dataset.cmsg) return copy(msg(S.codes[+b.dataset.cmsg]), '안내 문구를 복사했어요');
-    if (b.id === 'codeXlsx') {
-      const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
-      const ws = X.utils.json_to_sheet(S.codes.map(c => ({ 사번: c.emp_no, 이름: c.name, 소속: c.branch || '', 가입코드: c.code, 기한: String(c.expires || '').slice(0, 10), 앱주소: appUrl() })));
-      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '가입코드'); X.writeFile(wb, `가입코드_${today()}.xlsx`);
     }
   };
 }
@@ -488,7 +464,7 @@ function loginHtml(err) {
     <label class="field"><span>사번</span><input class="in" id="lEmp" inputmode="numeric" autocomplete="username"></label>
     <label class="field"><span>PIN</span><input class="in" id="lPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
     ${err ? `<div class="note bad">${esc(err)}</div>` : ''}<button type="button" class="btn" id="lGo">로그인</button>
-    <a href="../app/" class="k">처음이면 직원 앱에서 가입 코드로 먼저 가입하세요</a></div>`;
+    <a href="../app/" class="k">처음이면 직원 앱에서 [처음 사용]으로 먼저 가입하세요</a></div>`;
 }
 async function start(err) {
   const { data } = await sb.auth.getSession();

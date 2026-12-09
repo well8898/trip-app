@@ -464,10 +464,9 @@ const keypad = () => `<div class="keypad">${['1', '2', '3', '4', '5', '6', '7', 
 function loginHtml() {
   const L = S.login;
   const err = L.err ? `<div class="note bad" role="alert">${esc(L.err)}</div>` : '';
-  if (L.mode === 'first') return `<h2>처음 사용하시나요?</h2><p class="sub">담당자에게 받은 가입 코드로 가입하고 숫자 6자리 PIN을 만들어요.</p>
+  if (L.mode === 'first') return `<h2>처음 사용하시나요?</h2><p class="sub">사번과 이름을 확인하고 숫자 6자리 PIN을 만들어요.</p>
     <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
     <label class="field"><span>이름</span><input class="in" id="l_name" value="${esc(L.name)}"></label>
-    <label class="field"><span>가입 코드 (6자리)</span><input class="in" id="l_code" autocapitalize="characters" autocomplete="one-time-code" maxlength="6" value="${esc(L.code || '')}" style="letter-spacing:4px;text-transform:uppercase"></label>
     ${PRIVACY}
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>
     ${err}
@@ -483,7 +482,7 @@ function loginHtml() {
   if (!L.empOk) return `<h2>출장 여비 청구</h2><p class="sub">한국승강기안전공단노동조합</p>
     <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
     ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
-    <button type="button" class="btn ghost" id="toFirst">처음 사용 (가입 코드로 가입)</button>
+    <button type="button" class="btn ghost" id="toFirst">처음 사용 (가입)</button>
     <p class="hint">PIN을 잊었거나 잠겼으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
   return `<h2>PIN 6자리를 눌러 주세요</h2><p class="sub">사번 ${esc(L.emp)} <button type="button" class="fix" id="changeEmp">다른 사번</button></p>
     ${pinDots(L.pin.length)}${err}${L.busy ? '<div class="spin" role="status" aria-label="로그인 중"></div>' : keypad()}
@@ -655,7 +654,6 @@ $('scr').addEventListener('input', e => {
   if (S.view === 'login') {
     if (t.id === 'l_emp') S.login.emp = t.value.trim();
     if (t.id === 'l_name') S.login.name = t.value;
-    if (t.id === 'l_code') S.login.code = t.value.toUpperCase();
     if (t.id === 'l_agree') S.login.agree = t.checked;
     return;
   }
@@ -750,9 +748,8 @@ async function doLogin() {
 }
 function toNewPin() {
   const L = S.login;
-  L.emp = $('l_emp').value.trim(); L.name = $('l_name').value.trim(); L.code = $('l_code').value.trim().toUpperCase(); L.agree = $('l_agree').checked;
+  L.emp = $('l_emp').value.trim(); L.name = $('l_name').value.trim(); L.agree = $('l_agree').checked;
   if (!L.emp || !L.name) { L.err = '사번과 이름을 넣어 주세요.'; return render(); }
-  if (!/^[A-Z0-9]{6}$/.test(L.code)) { L.err = '가입 코드 6자리를 넣어 주세요. 담당자에게 받을 수 있어요.'; return render(); }
   if (!L.agree) { L.err = '개인정보 수집·이용에 동의해야 가입할 수 있어요.'; return render(); }
   Object.assign(L, { mode: 'newpin', pin: '', pin1: '', err: '' }); render();
 }
@@ -765,10 +762,10 @@ async function doFirst() {
   const L = S.login;
   if (L.pin !== L.pin1) { Object.assign(L, { mode: 'newpin', pin: '', pin1: '', err: '두 PIN이 달라요. 처음부터 다시 눌러 주세요.' }); return render(); }
   L.busy = true; render();
-  try { await signIn(await api('activate', { emp_no: L.emp, name: L.name, code: L.code, pin: L.pin, agree: true })); }
+  try { await signIn(await api('activate', { emp_no: L.emp, name: L.name, pin: L.pin, agree: true })); }
   catch (e) {
     L.busy = false;
-    Object.assign(L, /PIN/.test(e.message) && !/가입|코드|이름/.test(e.message) ? { mode: 'newpin', pin: '', pin1: '', err: e.message } : { mode: 'first', pin: '', pin1: '', err: e.message });
+    Object.assign(L, /PIN/.test(e.message) && !/가입|이름/.test(e.message) ? { mode: 'newpin', pin: '', pin1: '', err: e.message } : { mode: 'first', pin: '', pin1: '', err: e.message });
     return render();
   }
   L.busy = false; L.pin = ''; L.pin1 = ''; rememberEmp(L.emp);
