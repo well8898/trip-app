@@ -337,6 +337,7 @@ function mealsScreen() {
   return `<h2>${inner ? '숙박비를 넣어 주세요' : '식사와 숙박을 확인해 주세요'}</h2>
     <p class="sub">${inner ? '' : '날마다 실제로 먹은 끼니 수를 골라 주세요. 1끼 8,400원, 하루 25,000원까지.'}
     ${lodging === '조합 제공' ? ' 숙박은 조합이 제공해서 숙박비가 없어요.' : lodging === '없음' ? '' : ' 숙박비는 하룻밤 상한 안에서 실제 낸 금액과 영수증을 넣어 주세요. 법인카드로 결제했으면 비워 두세요.'}</p>
+    ${inner ? '' : `<div class="note ok"><b>끼니 수는 이렇게 세요</b><br>내 돈으로 사 먹은 끼니만 세요. 행사·교육·회의에서 도시락이나 식사를 줬다면 그 끼니는 빼요.<br><span class="k">예) 점심은 행사에서 주고 저녁만 사 먹었다면 → <b>1끼</b></span></div>`}
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d]; const changed = x.meals != null && x.plan != null && x.meals !== x.plan;
       if (lodging === '개인 부담' && ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
       const cap = x.lodgingType && x.lodgingType !== '친지' ? LODGING_TYPES[x.lodgingType].cap : 0;
