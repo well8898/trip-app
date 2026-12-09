@@ -19,7 +19,7 @@ const md = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}/${dd
 const days = (s, e) => { const out = []; for (let d = new Date(s + 'T00:00:00Z'); d <= new Date(e + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10)); return out; };
 const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); };
 
-const T_LABEL = { KTX: ['KTX·기차', '승차권 사진과 금액'], 버스: ['고속·시외버스', '승차권 사진과 금액'], 자차: ['자가용', '유류비 자동 계산 · 사유 선택'],
+const T_LABEL = { KTX: ['KTX·기차', '승차권·영수증 사진과 금액'], 버스: ['고속·시외버스', '승차권·영수증 사진과 금액'], 자차: ['자가용', '유류비 자동 계산 · 사유 선택'],
   조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
 const tl = t => (T_LABEL[t] || [t])[0];
 const CAR_REASONS = [
@@ -222,9 +222,9 @@ function setupScreens() {
         const region = st.region || (S.branches.find(b => b.name === st.branch) || {}).region || regions[0];
         const list = S.branches.filter(b => b.region === region);
         const cur = S.branches.find(b => b.name === st.branch);
-        return `<h2>근무하는 소속을 골라 주세요</h2><p class="sub">출장 첫날 출발지와 마지막 날 도착지가 돼요. 바뀌면 언제든 고칠 수 있어요.</p>
+        return `<h2>근무하는 소속(지역)을 골라 주세요</h2><p class="sub">출장 첫날 출발지와 마지막 날 도착지가 돼요. 바뀌면 언제든 고칠 수 있어요.</p>
           <div class="field"><span>지역</span>${ch('region', regions.map(r => [r]), 'three', region)}</div>
-          <label class="field"><span>소속</span><select class="in" id="brSel"><option value="">고르세요</option>${list.map(b => `<option ${b.name === st.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>근무하는 소속(지역)</span><select class="in" id="brSel"><option value="">고르세요</option>${list.map(b => `<option ${b.name === st.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           ${cur ? `<div class="card"><span class="k">주소</span><b>${esc(cur.address || '-')}</b></div>` : ''}`;
       } },
     { id: 'account', t: '내 정보', ok: () => st.bank.trim() && /^[\d-]{6,30}$/.test(st.account.trim()) && st.holder.trim(),
@@ -248,7 +248,7 @@ function claimScreens() {
     { id: 'cat', t: '구분', ok: () => APP_CATEGORIES.includes(f.category) && (f.category !== INNER || INNER_HOURS.includes(f.innerHours)) && (f.category !== '기타' || f.categoryEtc.trim()),
       why: () => f.category === INNER && !f.innerHours ? '출장 시간을 골라 주세요' : f.category === '기타' ? '기타 내용을 적어 주세요' : '구분을 골라 주세요',
       body: () => `<h2>어떤 출장이었나요?</h2><p class="sub">${esc(S.trip.name)} · ${esc(S.trip.destination)}</p>
-        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장 (대부분 이것)'], ['근무지내', '근무지내', '같은 시·군 안, 또는 12km 미만 (식비 없음)'], ['기타', '기타']], '', f.category)}
+        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장 (대부분 이것)'], ['근무지내', '근무지내'], ['기타', '기타']], '', f.category)}
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
         ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
         <p class="hint" style="text-align:left">국외 출장은 앱으로 청구하지 않아요. 담당자에게 문의하세요.</p>` },
@@ -257,7 +257,7 @@ function claimScreens() {
       body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
         <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
-        <label class="field"><span>소속 (첫날 출발지)</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>근무하는 소속(지역) — 첫날 출발지</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         ${f.branch !== S.me.branch ? `<div class="note warn">소속을 ${esc(S.me.branch || '(없음)')}에서 ${esc(f.branch)}(으)로 바꿔요. 담당자 화면에 '소속 변경'으로 표시돼요.</div>` : ''}` },
     { id: 'trans', t: '교통', ok: () => mv.every(([l]) => TRANSPORTS.includes(l.transport)) && (!hasCar(f) || /^[1-5]\./.test(f.fareReason)),
       why: () => mv.some(([l]) => !TRANSPORTS.includes(l.transport)) ? '구간마다 교통편을 골라 주세요' : '자가용을 이용한 사유를 골라 주세요',
@@ -281,16 +281,16 @@ function legCard(l, i) {
   const ds = days(S.trip.start_date, S.trip.end_date);
   return `<div class="leg edit"><div class="hd"><b>${i + 1}번째 구간</b><button type="button" class="fix bad" data-rm="${i}">구간 삭제</button></div>
     <label class="field"><span>날짜</span><select class="in" data-lf="date" data-i="${i}">${ds.map(d => `<option value="${d}" ${d === l.date ? 'selected' : ''}>${md(d)}</option>`).join('')}</select></label>
-    <label class="field"><span>출발지</span><input class="in" list="places" data-lf="origin" data-i="${i}" value="${esc(l.origin)}" placeholder="지사 이름, 주소, 장소 이름"></label>
-    <label class="field"><span>경유지 (여러 곳이면 쉼표로 구분, 없으면 비워 두세요)</span><input class="in" list="places" data-lf="waypoint" data-i="${i}" value="${esc(l.waypoint)}"></label>
-    <label class="field"><span>도착지</span><input class="in" list="places" data-lf="destination" data-i="${i}" value="${esc(l.destination)}"></label>
+    <label class="field"><span>출발지</span><input class="in" list="places" data-lf="origin" data-i="${i}" value="${esc(l.origin)}" placeholder="도로명 주소나 장소 이름 (예: 진주시 소호로 102)"></label>
+    <label class="field"><span>경유지 (여러 곳이면 쉼표로 구분, 없으면 비워 두세요)</span><input class="in" list="places" data-lf="waypoint" data-i="${i}" value="${esc(l.waypoint)}" placeholder="도로명 주소나 장소 이름"></label>
+    <label class="field"><span>도착지</span><input class="in" list="places" data-lf="destination" data-i="${i}" value="${esc(l.destination)}" placeholder="도로명 주소나 장소 이름"></label>
     <button type="button" class="btn sm" data-done="${i}">저장</button></div>`;
 }
 function legWhy(l) {
   if (!TRANSPORTS.includes(l.transport)) return '교통편을 골라 주세요';
   if (l.transport === CAR && !(num(l.km) > 0)) return '실제 이동거리를 넣어 주세요';
   if ((l.transport === 'KTX' || l.transport === '버스') && !(num(l.fare) > 0)) return '운임(원)을 넣어 주세요';
-  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length && !S.f.keptFiles.length) return '승차권 사진을 올려 주세요';
+  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length && !S.f.keptFiles.length) return '승차권이나 영수증 사진을 올려 주세요';
   if (proofNeeded(l) && !l.proof) return '경로 증빙(네비·지도 캡처)을 올려 주세요';
   return '';
 }
@@ -306,7 +306,7 @@ function legScreen(l, i) {
   const proof = proofNeeded(l) ? `<div class="field"><span>경로 증빙 (네비·지도 캡처) — 청구서에 이 사진이 들어가요</span>
       ${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : '';
   const receipts = RECEIPT_TRANSPORTS.includes(t) ? `<div class="field"><span>${ticket ? '승차권·영수증 사진' : '고속도로 통행·주유 영수증 사진'}${ticket ? '' : ' (청구 전체에서 1장 이상)'}</span>
-      ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}
+      ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권, 영수증 등 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}
       ${S.f.keptFiles.length && !l.receipts.length ? '<span class="k">앞서 낸 영수증도 함께 제출돼요.</span>' : ''}</div>` : '';
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
@@ -333,14 +333,14 @@ function mealsScreen() {
   const f = S.f, inner = f.category === INNER, ds = days(S.trip.start_date, S.trip.end_date), legDays = new Set(f.legs.map(l => l.date));
   const lodging = S.trip.lodging, ns = new Set(nights());
   return `<h2>${inner ? '숙박비를 넣어 주세요' : '식사와 숙박을 확인해 주세요'}</h2>
-    <p class="sub">${inner ? '' : '담당자가 정한 끼니가 들어가 있어요. 다르면 바꾸고 사유를 적어 주세요. 1끼 8,400원, 하루 25,000원까지.'}
+    <p class="sub">${inner ? '' : '날마다 먹은 끼니 수를 확인해 주세요. 바꾸면 사유를 적어 주세요. 1끼 8,400원, 하루 25,000원까지.'}
     ${lodging === '조합 제공' ? ' 숙박은 조합이 제공해서 숙박비가 없어요.' : lodging === '없음' ? '' : ' 숙박비는 하룻밤 상한 안에서 실제 낸 금액과 영수증을 넣어 주세요. 법인카드로 결제했으면 비워 두세요.'}</p>
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d]; const changed = x.plan != null && x.meals !== x.plan;
       if (lodging === '개인 부담' && ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
       const cap = x.lodgingType && x.lodgingType !== '친지' ? LODGING_TYPES[x.lodgingType].cap : 0;
       return `<div class="day"><b>${md(d)}</b>
         ${inner ? '' : `<div class="stepper"><span class="k" style="min-width:52px">식사</span><button type="button" data-meal="${d}" data-dv="-1" aria-label="한 끼 빼기">−</button><output>${x.meals}끼</output><button type="button" data-meal="${d}" data-dv="1" aria-label="한 끼 더하기">+</button>
-          ${x.plan != null ? `<span class="chip ${changed ? 'warn' : 'ok'}">기본 ${x.plan}끼</span>` : ''}</div>
+          </div>
           ${changed ? `<label class="field"><span>바꾼 사유 (담당자가 봐요)</span><input class="in" data-mr="${d}" value="${esc(x.mealReason)}" placeholder="예: 점심 제공 안 됨"></label>` : ''}`}
         ${lodging === '개인 부담' && ns.has(d) ? `<div class="field"><span>숙박 지역</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, k === '친지' ? '4만원 정액 · 영수증 없음' : '상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
           ${x.lodgingType === '친지' ? `<label class="field"><span>숙박지 시·군 (규정상 꼭 적어야 해요)</span><input class="in" data-lplace="${d}" value="${esc(x.lodgingPlace)}" placeholder="예: 대구 수성구"></label>
@@ -386,7 +386,7 @@ function reviewScreen() {
     </div>
     ${needRc && !photos ? '<div class="note bad">KTX·버스·자가용 구간이 있어서 운임 영수증이 1장 이상 필요해요.</div>' : ''}
     <div class="sum">
-      <div class="l"><span>소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">수정</button></div>
+      <div class="l"><span>근무하는 소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">수정</button></div>
       <div class="l"><span>입금 계좌</span><b>${esc(f.bank)} ${esc(f.account)} (${esc(f.holder)})</b><button type="button" class="fix" id="editAcct">수정</button></div>
     </div>
     <div id="acctBox" hidden class="card">
