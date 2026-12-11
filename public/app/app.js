@@ -486,7 +486,7 @@ function mealsScreen() {
       return `<div class="day"><b>${md(d)}</b>
         ${inner ? '' : `<div class="field"><span>식사 횟수</span><div class="choices four">${Array.from({ length: RULES.MAX_MEALS + 1 }, (_, n) => `<button type="button" class="choice c" data-mealset="${d}" data-n="${n}" aria-pressed="${x.meals === n}">${n ? n + '끼' : '없음'}</button>`).join('')}</div></div>`}
         ${ns.has(d) ? `<div class="field"><span>숙박비 — 직접 결제했다면 숙박한 지역을 고르세요</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
-          ${x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="직접 결제한 금액"></label>
+          ${x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원 · 부가세 포함)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="직접 결제한 금액"></label>
             ${num(x.lodging) > cap ? `<label class="field"><span>상한 초과 사유 (성수기 등, 상한의 30%까지 · 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
             ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 첨부', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
             <p class="hint" style="text-align:left">법인카드로 결제했거나 여러 명이 함께 묵고 본인이 결제하지 않았다면 고른 지역을 한 번 더 눌러 취소하세요.</p>` : `<p class="hint" style="text-align:left">회사(공단) 법인카드로 결제한 숙박비는 조합에 청구하는 비용이 아니에요. 조합 제공이거나 숙박하지 않았다면 고르지 않고 넘어가세요.</p>`}` : ''}
