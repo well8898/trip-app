@@ -408,7 +408,7 @@ function claimScreens() {
           : '<div class="note ok">이동한 구간이 없어요. [다음]을 누르세요.</div>'}
         ${hasCar(f) ? `<div class="field" id="carReason"><span>자가용 이용 사유 — 여비규정은 철도운임이 원칙이라 사유가 필요해요</span>
           ${ch('fareReason', CAR_REASONS.map(r => [r]), '', f.fareReason)}</div>
-          ${f.fareReason === CAR_RAIL ? '<div class="note">특별한 사유가 없으면 같은 구간 <b>철도(KTX) 요금</b>으로 지급해요. 기차역이 30km보다 멀거나 없으면 버스 요금이에요. 자가용 실비가 더 적으면 실비로 지급해요. (여비규정 별표1 비고4)</div>' : ''}
+          ${f.fareReason === CAR_RAIL ? '<div class="note">특별한 사유가 없으면 같은 구간 <b>열차 요금</b>(근무지·출장지에서 가장 가까운 역 기준, KTX가 다니면 KTX 일반실)으로 지급해요. 열차가 없으면 버스 요금이에요. 자가용 실비가 더 적으면 실비로 지급해요. (여비규정 별표1 비고4)</div>' : ''}
           ${/^[1-5]\./.test(f.fareReason) ? `<label class="field"><span>구체적인 사유 (필수 · 담당자가 보고 판단해요)</span><input class="in" id="fareReasonDetail" maxlength="200" value="${esc(f.fareReasonDetail || '')}" placeholder="예: 하루에 현장 4곳을 돌아야 해서 / 산간 공사 현장이라 버스가 없어서"></label>
           <div class="note warn">사유를 고르면 일단 자가용 실비로 청구돼요. <b>담당자가 사유를 인정하지 않으면 같은 구간 철도·버스 요금으로 바뀌어 지급</b>돼요.</div>` : ''}` : ''}` },
     ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) })),
@@ -486,13 +486,13 @@ function legScreen(l, i) {
   const baseHead = '<span>같은 구간을 대중교통으로 가면? — 철도운임이 원칙, 철도가 없으면 버스운임 (여비규정 별표1 비고4)</span>';
   const baseBox = t !== CAR ? '' : l.baseLoading ? `<div class="field">${baseHead}<div class="note">같은 구간 KTX·버스 요금을 찾는 중…</div></div>`
     : l.baseAuto ? `<div class="field">${baseHead}
-      <div class="card"><span class="k">자동 조회 (국토교통부 열차·버스 정보)</span><span>${l.baseKind === '없음' ? '<b>대중교통 없음</b>' : `같은 구간 ${l.baseKind === 'KTX' ? 'KTX' : '버스'} <b>${won(num(l.baseFare))}</b>`}</span>
+      <div class="card"><span class="k">자동 조회 (국토교통부 열차·버스 정보)</span><span>${l.baseKind === '없음' ? '<b>대중교통 없음</b>' : `같은 구간 ${l.baseKind === 'KTX' ? '열차' : '버스'} <b>${won(num(l.baseFare))}</b>`}</span>
       <span class="k">${esc(l.baseInfo)}</span></div>
       <div class="note ok">자동으로 찾아서 요금 입력이나 캡처가 필요 없어요.</div>${cmp(l.baseKind, num(l.baseFare))}</div>`
     : `<div class="field">${baseHead}
       ${l.baseKey ? '<div class="note">같은 구간 요금을 자동으로 찾지 못했어요. 직접 골라서 넣어 주세요.</div>' : ''}
-      ${ch('bk:' + i, [['KTX', 'KTX·기차', '출발지·도착지 모두 30km 안에 기차역이 있을 때'], ['버스', '고속·시외버스', '기차역이 30km보다 멀거나 열차가 없을 때'], ['없음', '대중교통 없음', '버스도 없는 산간오지 등 (사유 1번만)']], '', l.baseKind)}
-      ${l.baseKind && l.baseKind !== '없음' ? `<label class="field"><span>같은 구간 ${l.baseKind === 'KTX' ? 'KTX 일반실' : '버스'} 요금 (원, 편도·어른)</span><input class="in r" data-lbase="${i}" inputmode="numeric" placeholder="예: 23,700" value="${esc(l.baseFare)}"></label>
+      ${ch('bk:' + i, [['KTX', '열차', '가장 가까운 역 사이에 열차가 있을 때 (KTX가 다니면 KTX 일반실)'], ['버스', '고속·시외버스', '가까운 역 사이에 열차가 없을 때'], ['없음', '대중교통 없음', '버스도 없는 산간오지 등 (사유 1번만)']], '', l.baseKind)}
+      ${l.baseKind && l.baseKind !== '없음' ? `<label class="field"><span>같은 구간 ${l.baseKind === 'KTX' ? '열차(KTX가 다니면 KTX 일반실)' : '버스'} 요금 (원, 편도·어른)</span><input class="in r" data-lbase="${i}" inputmode="numeric" placeholder="예: 23,700" value="${esc(l.baseFare)}"></label>
       <div class="field"><span>${l.baseKind === 'KTX' ? '코레일톡' : '버스 예매 앱'}에서 같은 날 같은 구간을 검색한 화면 캡처</span>
       ${l.baseProof ? thumbs([l.baseProof], 'base' + i) : photoBtn('요금 화면 올리기', `data-base="${i}"`, false, false)}</div>` : ''}
       ${cmp(l.baseKind, num(l.baseFare))}</div>`;
