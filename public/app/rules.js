@@ -57,8 +57,14 @@ export const RECEIPT_TRANSPORTS = ['KTX', '버스', '자차'];   // 운임 영�
 //  '고속도로' = 하이패스 이용내역·고속도로 통행영수증 (구간마다), '국도' = 주유소 카드전표·현금영수증 (출장 전체에서 1장 이상)
 export const ROADS = ['고속도로', '국도'];
 export const ROAD_LABEL = { 고속도로: '하이패스·통행영수증', 국도: '주유 영수증' };
+// 자가용 운임: 철도운임이 원칙, 철도를 이용할 수 없으면 버스운임 (여비규정 별표1 비고4)
+//  사유 없음 → 같은 구간 KTX(또는 버스) 요금과 자가용 실비 중 적은 금액
+//  사유 1~5 → 담당자가 인정하면 자가용 실비, 인정하지 않으면 철도·버스 요금
+export const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
+export const BASE_KINDS = ['KTX', '버스', '없음'];      // 같은 구간 기준 교통 (없음 = 대중교통 없음, 사유 1번만)
+export const BASE_STATION_KM = 30;                     // 기차역이 이보다 멀면 버스 기준
 export const FARE_REASONS = [
-  '대중교통 이용', '도보',
+  '대중교통 이용', '도보', CAR_RAIL,
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
   '2. 출장 경로가 매우 복잡·다양하여 대중교통을 사실상 이용할 수 없는 경우',
   '3. 공무 목적상 부득이하게 심야 시간대에 이용하거나 긴급한 사유가 있는 경우',
@@ -182,9 +188,22 @@ export function computeRows(input, trip, opts) {
     const km = move ? Math.max(0, Math.round((Number(r.km) || 0) * 10) / 10) : 0;
     if (transport === CAR && move && km <= 0) throw new Error(n + '자차는 이동거리가 필요합니다.');
     const meals = opts.inner ? 0 : Math.min(RULES.MAX_MEALS, Math.max(0, Math.floor(Number(r.meals) || 0)));
+    const car = transport === CAR && move;
+    const carFare = car ? Math.round(km * opts.fuelRate) : 0;
+    const baseKind = car && BASE_KINDS.includes(r.baseKind) ? r.baseKind : '';
+    const baseFare = baseKind && baseKind !== '없음' ? toWon(r.baseFare) : 0;
+    if (car && opts.requireBase) {
+      if (!baseKind) throw new Error(n + '같은 구간을 철도(KTX)나 버스로 가면 얼마인지 골라 주세요.');
+      if (baseKind !== '없음' && !baseFare) throw new Error(n + '같은 구간 ' + (baseKind === 'KTX' ? 'KTX' : '버스') + ' 요금(편도)을 넣어 주세요.');
+    }
+    // 철도·버스 기준으로 지급: 자가용 실비와 기준 요금 중 적은 금액 (대중교통 없음이면 실비)
+    const railFare = baseKind && baseKind !== '없음' ? Math.min(carFare, baseFare) : carFare;
     return {
       no, date, origin, waypoint, destination, transport, km,
-      fare: transport === CAR ? Math.round(km * opts.fuelRate) : NO_FARE.includes(transport) ? 0 : toWon(r.fare),
+      fare: car ? (opts.carMode === 'rail' && baseKind ? railFare : carFare) : transport === CAR ? 0 : NO_FARE.includes(transport) ? 0 : toWon(r.fare),
+      carFare, baseKind, baseFare,
+      // 기준 요금을 서버가 자동 조회했는지 (조회 결과 설명)
+      baseAuto: !!(car && baseKind && r.baseAuto === true), baseInfo: car && baseKind ? String(r.baseInfo || '').slice(0, 80) : '',
       meals, meal: meals * RULES.MEAL_PRICE, mealReason: String(r.mealReason || '').trim().slice(0, 100),
       lodging: toWon(r.lodging), lodgingType: LODGING_TYPES[r.lodgingType] ? r.lodgingType : '',
       lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
@@ -246,20 +265,51 @@ export function checkClaim(c, rows, files) {
   if (c.abroad && c.category !== '국외') throw new Error('국외 출장입니다.');
   if (!CATEGORIES.includes(c.category)) throw new Error('구분을 선택하세요.');
   if (c.category === '기타' && !String(c.categoryEtc || '').trim()) throw new Error('구분이 기타이면 내용을 입력하세요.');
-  if (rows.some(r => r.transport === CAR && r.km > 0) && !/^[1-5]\./.test(c.fareReason || '')) {
-    throw new Error('자차를 이용한 구간이 있으면 운임청구사유를 1~5번 중에서 선택하세요.');
-  }
+  carReasonCheck(rows, c.fareReason, c.fareReasonDetail);
   if (!String(c.bank || '').trim() || !String(c.account || '').trim() || !String(c.holder || '').trim()) throw new Error('입금 계좌 정보를 모두 입력하세요.');
   if (!/^[\d-]+$/.test(String(c.account).trim())) throw new Error('계좌번호는 숫자와 - 만 입력하세요.');
   if (c.abroad) abroadEvidence(rows, files); else evidenceCheck(rows, files);
   if (c.noDouble !== true) throw new Error('공단에서 이 출장의 여비를 받지 않았는지 확인해 주세요. (사무규칙 제11조⑥)');
 }
 
+// 자가용 사유 확인: 사유 없음이면 철도·버스 요금, 1~5번이면 구체적 설명이 필요
+export function carReasonCheck(rows, reason, detail) {
+  const cars = rows.filter(r => r.transport === CAR && r.km > 0);
+  if (!cars.length) return;
+  reason = String(reason || '');
+  if (reason !== CAR_RAIL && !/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유를 고르세요. 특별한 사유가 없으면 「' + CAR_RAIL + '」을 고르세요.');
+  if (reason === CAR_RAIL) {
+    if (cars.some(r => r.baseKind === '없음')) throw new Error('대중교통이 없는 구간이 있으면 사유 1번(대중교통수단이 없음)을 고르세요.');
+    return;
+  }
+  if (String(detail || '').trim().length < 5) throw new Error('자가용 이용 사유를 구체적으로 적어 주세요. (담당자가 보고 실비 지급 여부를 판단해요)');
+  if (cars.some(r => r.baseKind === '없음') && !reason.startsWith('1.')) throw new Error('대중교통이 없는 구간이 있으면 사유 1번을 고르세요.');
+  if (reason.startsWith('4.')) {
+    const car = cars.reduce((a, r) => a + r.carFare, 0), base = cars.reduce((a, r) => a + (r.baseKind === '없음' ? r.carFare : r.baseFare), 0);
+    if (car > base) throw new Error('자가용 실비(' + car.toLocaleString('ko-KR') + '원)가 철도·버스 요금(' + base.toLocaleString('ko-KR') + '원)보다 많아 4번 사유를 고를 수 없어요.');
+  }
+}
+// 담당자 판단에 따라 자가용 구간 운임 다시 계산 (decision: 'actual' 실비 인정, 'rail' 철도·버스 요금)
+export function applyCarDecision(rows, decision) {
+  const out = rows.map(r => {
+    if (r.transport !== CAR || !(r.km > 0) || r.carFare == null) return r;
+    const rail = r.baseKind && r.baseKind !== '없음' ? Math.min(r.carFare, r.baseFare) : r.carFare;
+    return { ...r, fare: decision === 'rail' ? rail : r.carFare };
+  });
+  const sum = k => out.reduce((a, r) => a + (r[k] || 0), 0);
+  const totals = { km: Math.round(out.reduce((a, r) => a + (r.km || 0), 0) * 10) / 10, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: sum('etc') };
+  totals.total = totals.fare + totals.daily + totals.lodging + totals.meal + totals.etc;
+  return { rows: out, totals };
+}
+// 자가용 사유 판단이 필요한 청구 (사유 1~5)
+export const carPending = (rows, reason, decision) => !decision && /^[1-5]\./.test(String(reason || '')) && (rows || []).some(r => r.transport === CAR && r.km > 0);
+
 // 구간별 증빙 확인 (제출 전에 막음)
 //  KTX·버스: 그 구간 승차권·영수증 / 자차 고속도로: 그 구간 통행영수증 또는 하이패스 이용내역
 //  자차 국도: 국도로 다닌 구간 중 한 곳 이상에 주유소 카드전표·현금영수증 / 통행료·주차비를 적었으면 그 구간 영수증
 export function evidenceCheck(rows, files) {
-  const own = i => (files || []).filter(f => f && f.row === i).length;
+  const own = i => (files || []).filter(f => f && f.row === i && f.kind !== 'base').length;
+  const base = i => (files || []).filter(f => f && f.row === i && f.kind === 'base').length;
   // 앞 구간 하이패스 사진으로 함께 증빙한 구간
   const shared = (r) => r.proofWith != null && rows[r.proofWith] && rows[r.proofWith].transport === CAR && rows[r.proofWith].road === '고속도로' && own(r.proofWith) > 0;
   const at = i => own(i) || (rows[i] && shared(rows[i]) ? 1 : 0);
@@ -272,6 +322,7 @@ export function evidenceCheck(rows, files) {
         if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
         if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
         if (r.road === '국도') road.push(i);
+        if (r.baseKind && r.baseKind !== '없음' && !r.baseAuto && !base(i)) throw new Error(name(r) + ': 같은 구간 ' + (r.baseKind === 'KTX' ? 'KTX' : '버스') + ' 요금 화면(코레일톡·버스 예매 앱 캡처)을 올려 주세요.');
       }
     }
     // 통행료·주차비는 어느 구간이든 영수증

@@ -26,6 +26,7 @@ async function api(action, body = {}) {
 const run = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message); return null; } };
 
 const S = { groups: [], grpMatch: [], grpName: '', tab: 'trips', me: null, branches: [], emps: [], trips: [], sel: null, detail: null, form: null, staffQ: '', staffF: '전체', tripF: '진행 중', tripQ: '', peopleF: '전체', imp: null, impText: '' };
+const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판단');
 const STATUS = { 제출: 'b-sub', 보완요청: 'b-bad', 확인완료: 'b-ok', 마감: 'b-ok' };
 
 // ── 명단 붙여넣기 → 직원 맞추기 ──
@@ -217,7 +218,8 @@ function detailHtml() {
             ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
             <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
           <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
-            ${cl.status === '제출' ? `<button type="button" class="lk2" data-ok="${cl.id}">확인완료</button>` : ''}
+            ${cl.status === '제출' && carWait(cl) ? `<button type="button" class="lk2" data-car="actual" data-cid="${cl.id}" data-name="${esc(p.name)}">사유 인정 — 실비 지급</button><button type="button" class="lk2 bad" data-car="rail" data-cid="${cl.id}" data-name="${esc(p.name)}">철도·버스 요금으로 지급</button>` : ''}
+            ${cl.status === '제출' && !carWait(cl) ? `<button type="button" class="lk2" data-ok="${cl.id}">확인완료</button>` : ''}
             ${['제출', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2 bad" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''}
             ${cl.status === '보완요청' ? `<button type="button" class="lk2" data-notify="${esc(p.emp_no)}">알림 문구</button>` : ''}
             ${['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : ''}
@@ -420,6 +422,12 @@ $('main').addEventListener('click', async e => {
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
   if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
+  if (el.dataset.car) {
+    const actual = el.dataset.car === 'actual';
+    if (!confirm(`${el.dataset.name} 님 자가용 사유를 ${actual ? '인정하고 자가용 실비로 지급할까요?' : '인정하지 않고 같은 구간 철도·버스 요금으로 지급할까요?\n운임이 바뀌고 청구서 PDF를 다시 만들어요.'}`)) return;
+    await run(() => api('admin.car_decision', { claim_id: el.dataset.cid, decision: el.dataset.car }), actual ? '실비 지급으로 정했어요' : '철도·버스 요금으로 바꿨어요');
+    return reload();
+  }
   if (el.dataset.ok) { await run(() => api('admin.set_status', { claim_id: el.dataset.ok, status: '확인완료' }), '확인완료'); return reload(); }
   if (el.dataset.undo) { await run(() => api('admin.set_status', { claim_id: el.dataset.undo, status: '제출' }), '확인 대기로 되돌렸어요'); return reload(); }
   if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name);
