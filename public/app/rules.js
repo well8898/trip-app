@@ -2,7 +2,7 @@
 
 export const RULES = {
   DAILY_BASE: 25000,            // 일비 (1일)
-  DAILY_LONG: 30000,            // 전체 이동거리가 DAILY_LONG_KM 이상 (여비규정 별표1 비고11)
+  DAILY_LONG_EXTRA: 5000,       // 왕복 출장거리 DAILY_LONG_KM 이상이면 출장 1번에 일비 5천원 추가 (여비규정 별표1 비고11)
   DAILY_LONG_KM: 300,
   INNER_DAILY_LONG: 30000,      // 근무지내 4시간 이상
   INNER_DAILY_SHORT: 20000,     // 근무지내 4시간 미만
@@ -106,17 +106,19 @@ export function computeAbroad(input, trip, ab) {
       usd: { daily: ABROAD.DAILY_USD, meal: mealUsd, lodging: lodgingUsd, provided } };
   });
   const fares = (Array.isArray(input && input.fares) ? input.fares : []).filter(f => f && (String(f.desc || '').trim() || toWon(f.krw)));
-  if (fares.length > ABROAD.MAX_FARES) throw new Error('교통비는 ' + ABROAD.MAX_FARES + '건까지 넣을 수 있습니다.');
+  if (fares.length > ABROAD.MAX_FARES) throw new Error('교통비·준비금은 ' + ABROAD.MAX_FARES + '건까지 넣을 수 있습니다.');
   fares.forEach((f, k) => {
+    // 준비금: 비자·예방접종·여행자보험 등 실비 (사무규칙 제13조①3호, 여비규정 제10조) → 청구서 '기타' 칸
+    const prep = f.kind === '준비금', label = prep ? '준비금' : '교통비';
     const desc = String(f.desc || '').trim().slice(0, 40), amount = toWon(f.krw), date = String(f.date || trip.start_date);
-    if (!desc || !amount) throw new Error('교통비 ' + (k + 1) + '번째: 내용과 금액(원)을 모두 넣으세요.');
-    if (!days.includes(date)) throw new Error('교통비 ' + (k + 1) + '번째: 날짜가 출장 기간을 벗어났습니다.');
-    rows.push({ no: rows.length + 1, date, origin: desc, waypoint: '', destination: '', transport: '실비', km: 0, fare: amount,
-      daily: 0, meal: 0, lodging: 0, etc: 0, abroadFare: true });
+    if (!desc || !amount) throw new Error(label + ' ' + (k + 1) + '번째: 내용과 금액(원)을 모두 넣으세요.');
+    if (!days.includes(date)) throw new Error(label + ' ' + (k + 1) + '번째: 날짜가 출장 기간을 벗어났습니다.');
+    rows.push({ no: rows.length + 1, date, origin: desc, waypoint: '', destination: '', transport: prep ? '준비금' : '실비', km: 0, fare: prep ? 0 : amount,
+      daily: 0, meal: 0, lodging: 0, etc: prep ? amount : 0, abroadFare: true });
   });
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
-  const totals = { km: 0, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: 0 };
-  totals.total = totals.fare + totals.daily + totals.lodging + totals.meal;
+  const totals = { km: 0, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: sum('etc') };
+  totals.total = totals.fare + totals.daily + totals.lodging + totals.meal + totals.etc;
   const u = k => Math.round(rows.reduce((a, r) => a + (r.usd ? r.usd[k] : 0), 0) * 100) / 100;
   totals.usd = { daily: u('daily'), meal: u('meal'), lodging: u('lodging') };
   return { rows, totals, unionCar: false };
@@ -126,7 +128,7 @@ export function abroadEvidence(rows, files) {
   const at = i => (files || []).filter(f => f && f.row === i).length;
   rows.forEach((r, i) => {
     if (r.lodging > 0 && !at(i)) throw new Error(r.date.slice(5).replace('-', '/') + ' 숙박 영수증을 첨부하세요.');
-    if (r.abroadFare && !at(i)) throw new Error('교통비 「' + r.origin + '」 영수증을 첨부하세요.');
+    if (r.abroadFare && !at(i)) throw new Error((r.transport === '준비금' ? '준비금' : '교통비') + ' 「' + r.origin + '」 영수증을 첨부하세요.');
   });
 }
 
@@ -210,19 +212,21 @@ export function computeRows(input, trip, opts) {
     if (r.lodging <= cap) r.lodgingReason = '';
   });
 
-  // 일비: 날짜별 1회, 전체 이동거리 300km 이상이면 3만원 (근무지내는 출장 시간 기준)
+  // 일비: 날짜별 1회 (근무지내는 출장 시간 기준). 전체 이동거리 300km 이상이면 첫날 일비에 5천원을 한 번만 더함
   // 조합·법인 차량을 탄 날만 1만원 감액
   const totalKm = rows.reduce((a, r) => a + r.km, 0);
   const carDays = new Set(rows.filter(r => r.transport === '조합차량').map(r => r.date));
   if (opts.unionCar) rows.forEach(r => carDays.add(r.date));
   const unionCar = carDays.size > 0;
   const full = opts.inner ? (opts.innerLong ? RULES.INNER_DAILY_LONG : RULES.INNER_DAILY_SHORT)
-    : totalKm >= RULES.DAILY_LONG_KM ? RULES.DAILY_LONG : RULES.DAILY_BASE;
+    : RULES.DAILY_BASE;
+  const longExtra = !opts.inner && totalKm >= RULES.DAILY_LONG_KM ? RULES.DAILY_LONG_EXTRA : 0;
   // 근무지내 왕복 2km 이내: 여비 없음
   const moved = rows.filter(r => isMove(r));
   const tooShort = !!opts.inner && moved.length > 0 && moved.every(r => r.km > 0) && totalKm <= RULES.INNER_NONE_KM;
   const seen = {};
-  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)); } });
+  let extra = longExtra;
+  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)) + extra; extra = 0; } });
   rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
 
   // 하루 식비 상한

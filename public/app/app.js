@@ -104,7 +104,7 @@ function abroadForm(trip) {
 }
 const abInput = f => ({
   days: Object.entries(f.ab.days).map(([date, x]) => ({ date, provided: x.prov || 0, lodgingUsd: x.lodging })),
-  fares: f.ab.fares.map(x => ({ date: x.date, desc: x.desc, krw: num(x.krw) })),
+  fares: f.ab.fares.map(x => ({ date: x.date, desc: x.desc, krw: num(x.krw), kind: x.kind === '준비금' ? '준비금' : '교통비' })),
 });
 const usdTxt = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US');
 function abDaysWhy() {
@@ -133,22 +133,24 @@ function abDaysScreen() {
 function abFaresWhy() {
   const ds = days(S.trip.start_date, S.trip.end_date);
   for (const [k, x] of S.f.ab.fares.entries()) {
-    if (!x.desc.trim() || !(num(x.krw) > 0)) return `교통비 ${k + 1}번째: 내용과 금액을 넣어 주세요`;
-    if (!ds.includes(x.date)) return `교통비 ${k + 1}번째: 날짜를 골라 주세요`;
-    if (!x.receipts.length) return `교통비 ${k + 1}번째: 영수증을 올려 주세요`;
+    const L = x.kind === '준비금' ? '준비금' : '교통비';
+    if (!x.desc.trim() || !(num(x.krw) > 0)) return `${L} ${k + 1}번째: 내용과 금액을 넣어 주세요`;
+    if (!ds.includes(x.date)) return `${L} ${k + 1}번째: 날짜를 골라 주세요`;
+    if (!x.receipts.length) return `${L} ${k + 1}번째: 영수증을 올려 주세요`;
   }
   return '';
 }
 function abFaresScreen() {
   const f = S.f, ds = days(S.trip.start_date, S.trip.end_date);
-  return `<h2>교통비 (실비)</h2><p class="sub">항공·철도·선박·현지 교통비를 원화로 넣고 영수증을 올려 주세요.</p>
+  return `<h2>교통비·준비금 (실비)</h2><p class="sub">항공·철도·선박·현지 교통비와 준비금(비자·예방접종·여행자보험 등)을 원화로 넣고 영수증을 올려 주세요. (사무규칙 제13조)</p>
     <div class="note warn">공단이나 초청 기관이 낸 비용은 빼고 넣어 주세요 (여비규정 제9조②). 없으면 비워 두고 [다음]을 누르세요.</div>
-    ${f.ab.fares.map((x, i) => `<div class="card"><div class="hd"><b>교통비 ${i + 1}</b><button type="button" class="fix" data-afrm="${i}">삭제</button></div>
+    ${f.ab.fares.map((x, i) => `<div class="card"><div class="hd"><b>${x.kind === '준비금' ? '준비금' : '교통비'} ${i + 1}</b><button type="button" class="fix" data-afrm="${i}">삭제</button></div>
+      <label class="field"><span>구분</span><select class="in" data-af="${i}" data-k="kind"><option ${x.kind !== '준비금' ? 'selected' : ''}>교통비</option><option ${x.kind === '준비금' ? 'selected' : ''}>준비금</option></select></label>
       <label class="field"><span>날짜</span><select class="in" data-af="${i}" data-k="date">${ds.map(d => `<option value="${d}" ${x.date === d ? 'selected' : ''}>${md(d)}</option>`).join('')}</select></label>
       <label class="field"><span>내용</span><input class="in" data-af="${i}" data-k="desc" maxlength="40" placeholder="예: 항공 인천↔나리타 (일반석)" value="${esc(x.desc)}"></label>
       <label class="field"><span>금액 (원)</span><input class="in r" data-af="${i}" data-k="krw" inputmode="numeric" placeholder="예: 428,000" value="${esc(x.krw)}"></label>
       ${thumbs(x.receipts, 'afr' + i)}${photoBtn('영수증 올리기', `data-afr="${i}"`, x.receipts.length > 0)}</div>`).join('')}
-    <button type="button" class="btn line sm" id="addFare">+ 교통비 추가</button>`;
+    <button type="button" class="btn line sm" id="addFare">+ 교통비·준비금 추가</button>`;
 }
 function abReviewWhy() {
   const p = preview(S.f);
@@ -169,6 +171,7 @@ function abReviewScreen() {
       <div class="l"><span>식비 ${usdTxt(t.usd.meal)}</span><b>${won(t.meal)}</b></div>
       <div class="l"><span>숙박비 ${usdTxt(t.usd.lodging)}</span><b>${won(t.lodging)}</b></div>
       <div class="l"><span>교통비 (실비)</span><b>${won(t.fare)}</b><button type="button" class="fix" data-go="abFares">수정</button></div>
+      ${t.etc ? `<div class="l"><span>준비금 (실비)</span><b>${won(t.etc)}</b></div>` : ''}
     </div>
     <div class="sum">
       <div class="l"><span>입금 계좌</span><b>${esc(f.bank)} ${esc(f.account)} (${esc(f.holder)})</b><button type="button" class="fix" id="editAcct">수정</button></div>
@@ -185,7 +188,7 @@ function abroadFromClaim(trip, claim) {
   const f = abroadForm(trip), files = claim.claim_files || [];
   const kept = i => files.filter(x => x.kind === 'receipt' && x.row_index === i).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
   claim.rows.forEach((r, i) => {
-    if (r.abroadFare) f.ab.fares.push({ date: r.date, desc: r.origin, krw: commas(r.fare), receipts: kept(i) });
+    if (r.abroadFare) f.ab.fares.push({ date: r.date, desc: r.origin, kind: r.transport === '준비금' ? '준비금' : '교통비', krw: commas(r.fare || r.etc), receipts: kept(i) });
     else if (f.ab.days[r.date]) { const d = f.ab.days[r.date]; d.prov = r.usd?.provided ?? 0; d.lodging = r.usd?.lodging ? String(r.usd.lodging) : ''; d.receipts = kept(i); }
   });
   f.keptFiles = files.filter(x => x.kind === 'receipt' && x.row_index == null).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
@@ -353,7 +356,7 @@ function claimScreens() {
   const f = S.f;
   if (f.ab) return [
     { id: 'abDays', t: '일비·식비·숙박', ok: () => !abDaysWhy(), why: () => abDaysWhy(), body: () => abDaysScreen() },
-    { id: 'abFares', t: '교통비', ok: () => !abFaresWhy(), why: () => abFaresWhy(), body: () => abFaresScreen() },
+    { id: 'abFares', t: '교통비·준비금', ok: () => !abFaresWhy(), why: () => abFaresWhy(), body: () => abFaresScreen() },
     { id: 'review', t: '확인·제출', ok: () => !abReviewWhy(), why: () => abReviewWhy(), body: () => abReviewScreen() },
   ];
   const mv = f.legs.map((l, i) => [l, i]).filter(([l]) => moving(l));
@@ -369,10 +372,11 @@ function claimScreens() {
           근무지내는 출장 시간 4시간 이상 3만원, 4시간 미만 2만원이고, 왕복 2km 이내는 지급하지 않아요.</div>
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
         ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
-        <p class="hint" style="text-align:left">국외 출장은 앱으로 청구하지 않아요. 담당자에게 문의하세요.</p>` },
+        <p class="hint" style="text-align:left">국외 출장은 담당자가 국외 출장으로 만든 출장에서 청구해요.</p>` },
     { id: 'plan', t: '일정', ok: () => f.legs.length > 0 && f.legs.every(l => l.origin.trim() && l.destination.trim()) && S.editLeg == null,
       why: () => S.editLeg != null ? '수정 중인 구간을 [저장]해 주세요' : '모든 구간의 출발지와 도착지를 넣어 주세요',
       body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
+        ${S.trip.rally ? '<div class="note ok"><b>집회 출장</b>: 집회 장소와 상관없이 근무지외 여비(일비·식비)로 지급해요. (사무규칙 제46조②)</div>' : ''}
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
         <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
         <label class="field"><span>소속(지역) — 첫날 출발지</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
@@ -390,6 +394,8 @@ function claimScreens() {
       body: () => mealsScreen() },
     { id: 'review', t: '확인·제출', ok: () => !reviewWhy(), why: () => reviewWhy(), body: () => reviewScreen() },
   ];
+  // 집회 출장: 구분은 근무지외로 고정 (사무규칙 제46조②)
+  if (S.trip.rally) { f.category = '근무지외'; return list.filter(s => s.id !== 'cat' && (!s.show || s.show())); }
   return list.filter(s => !s.show || s.show());
 }
 function legCard(l, i) {
@@ -449,7 +455,7 @@ function legScreen(l, i) {
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR && l.road ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요 · 적으면 그 영수증도 올려 주세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
   return head + route + kmBox + proof + fare + roadBox + shareBox + receipts + etc +
-    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(전체 300km 이상이면 하루 3만원)에만 쓰여요.</div>` : '');
+    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(왕복 300km 이상이면 일비 5천원 추가)에만 쓰여요.</div>` : '');
 }
 const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== S.trip.end_date && S.f.legs.some(l => l.date === d));
 function mealsWhy() {
@@ -842,7 +848,7 @@ $('scr').addEventListener('input', e => {
     if (was === pos(x.lodging)) return refresh();
     render(); const el = document.querySelector(`[data-abl="${t.dataset.abl}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } return;
   }
-  if (t.dataset.af != null) { const x = f.ab.fares[+t.dataset.af]; x[t.dataset.k] = t.dataset.k === 'krw' ? commas(t.value) : t.value; if (t.dataset.k === 'krw') t.value = x.krw; saveDraft(); return refresh(); }
+  if (t.dataset.af != null) { const x = f.ab.fares[+t.dataset.af]; x[t.dataset.k] = t.dataset.k === 'krw' ? commas(t.value) : t.value; if (t.dataset.k === 'krw') t.value = x.krw; saveDraft(); return t.dataset.k === 'kind' ? render() : refresh(); }
   if (t.id === 'categoryEtc') f.categoryEtc = t.value;
   if (/^share\d+$/.test(t.id)) { const i = +t.id.slice(5); const l = f.legs[i]; l.proofWith = t.checked ? shareSrc(i) : null; saveDraft(); return render(); }
   if (t.id === 'noDouble') { f.noDouble = t.checked; saveDraft(); return refresh(); }

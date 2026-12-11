@@ -101,11 +101,12 @@ dialog h3{margin:0 0 10px}
 .chipb[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:var(--on);font-weight:700}
 .card2{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--soft)}
 details summary{cursor:pointer}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:14px;line-height:1.5}.agree input{width:18px;height:18px;margin-top:2px;flex:none}
 </style>
 </head>
 <body>
 <header><div class="hin"><h1>출장 여비 · 담당자</h1><span id="who"></span><a href="../app/">직원 앱</a><button type="button" class="lk" id="logout">로그아웃</button></div>
-  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
+  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="pay" aria-pressed="false">지급</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
 <main id="main"><div class="center">불러오는 중…</div></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
