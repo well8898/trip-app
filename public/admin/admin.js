@@ -347,7 +347,7 @@ function settingsTab() {
       <div><b>${mb(st.total)}</b> / ${mb(st.limit)} 사용 (${pct.toFixed(1)}%)</div>
       <div class="k">청구서 PDF ${mb(st.by.pdf?.bytes || 0)} (${st.by.pdf?.files || 0}개) · 사진 ${mb(st.by.photo?.bytes || 0)} (${st.by.photo?.files || 0}장) · 서명 ${mb(st.by.sign?.bytes || 0)} · 임시 ${mb(st.by.tmp?.bytes || 0)}${st.cleaned ? ` · 방금 임시 사진 ${st.cleaned}장 정리` : ''}</div>
       ${pct > 65 ? '<div class="note warn">보관함이 차고 있어요. 지난 출장을 마감하면 원본 사진이 정리돼요(사진은 PDF 안에 남아요). 오래된 PDF는 [PDF 모두 받기]로 내려받아 보관해 두세요.</div>' : ''}
-      <p class="k" style="margin:0">사진은 올릴 때 자동으로 줄이고(한 장 보통 0.2~0.4MB), 제출하지 않은 임시 사진은 하루 뒤 지워요. 출장을 마감하면 원본 사진을 지우고 PDF만 남겨요.</p>` : '<div class="spin"></div>'}
+      <p class="k" style="margin:0">사진은 올릴 때 자동으로 줄이고(한 장 보통 0.2~0.4MB), 제출하지 않은 임시 사진은 30일 뒤 지워요. 출장을 마감하면 원본 사진을 지우고 PDF만 남겨요.</p>` : '<div class="spin"></div>'}
     </section>
     <section class="panel"><h2>담당자 처리 기록</h2>
       <div class="scroll" style="max-height:360px;overflow:auto"><table><tr><th>때</th><th>누가</th><th>무엇을</th></tr>
