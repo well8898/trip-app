@@ -471,9 +471,9 @@ function mealsScreen() {
   const f = S.f, inner = f.category === INNER, ds = days(S.trip.start_date, S.trip.end_date), legDays = new Set(f.legs.map(l => l.date));
   const ns = new Set(nights());
   return `<h2>${inner ? '숙박비를 입력해 주세요' : ns.size ? '식비와 숙박비를 입력해 주세요' : '식사 횟수를 선택해 주세요'}</h2>
-    <p class="sub">${inner ? '' : '식비는 1끼 8,400원, 하루 최대 25,000원까지 지급돼요.'}
-    ${ns.size ? ' 숙박비는 본인이 직접 결제한 경우에만 입력해 주세요.' : ''}</p>
-    ${inner ? '' : `<div class="note ok"><b>식사 횟수 세는 법</b><br>본인이 직접 비용을 낸 식사만 세어 주세요. 행사·교육·회의에서 식사를 제공받았다면 그 끼니는 빼 주세요.<br><span class="k">예) 점심은 행사에서 제공, 저녁은 직접 결제 → <b>1끼</b></span></div>`}
+    <p class="sub">
+    ${ns.size ? '숙박비는 본인이 직접 결제한 경우에만 입력해 주세요.' : ''}</p>
+    ${inner ? '' : `<div class="note ok"><b>식비 지급 기준</b><br>식비는 1식당 8,400원으로 지급하며, 노동조합 또는 외부에서 식사를 제공받은 경우는 제외합니다. <span class="k">(사무규칙 제11조③, 여비규정 제8조⑦)</span><br>날짜별로 제공받지 않은 식사 횟수를 선택해 주세요.</div>`}
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d];
       if (ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
       const cap = LODGING_TYPES[x.lodgingType]?.cap || 0;
