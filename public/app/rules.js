@@ -189,15 +189,20 @@ export function computeRows(input, trip, opts) {
       road: transport === CAR && move && ROADS.includes(r.road) ? r.road : '',
       // 하이패스 증빙을 앞 구간 사진으로 함께 (그 구간 번호, 0부터)
       proofWith: transport === CAR && move && r.road === '고속도로' && Number.isInteger(r.proofWith) && r.proofWith >= 0 && r.proofWith < i ? r.proofWith : null,
-      dailyManual: String(r.daily == null ? '' : r.daily).trim() === '' ? null : toWon(r.daily),
+      // 일비 직접 입력은 담당자 수정에서만 (직원이 보낸 값은 버림)
+      dailyManual: !opts.allowManualDaily || String(r.daily == null ? '' : r.daily).trim() === '' ? null : toWon(r.daily),
       needsProof: move && r.needsProof === true,
     };
   });
 
-  // 숙박비: 하룻밤 상한 (성수기 등 사유가 있으면 상한의 30%까지 더)
+  // 숙박비: 숙박한 밤마다 1번, 마지막 날은 없음 (여비규정 제8조⑥), 하룻밤 상한 (성수기 등 사유가 있으면 상한의 30%까지 더)
+  const nights = {};
   rows.forEach(r => {
     if (!r.lodging) return;
     const n = r.no + '번째 구간(' + r.date + ') 숙박비: ';
+    if (r.date >= String(trip.end_date)) throw new Error(n + '출장 마지막 날은 숙박비를 청구할 수 없습니다.');
+    if (nights[r.date]) throw new Error(n + '같은 날 숙박비는 한 번만 청구할 수 있습니다.');
+    nights[r.date] = true;
     if (!r.lodgingType) throw new Error(n + '숙박 지역을 고르세요.');
     const cap = LODGING_TYPES[r.lodgingType].cap, peak = Math.floor(cap * (1 + RULES.LODGING_PEAK));
     if (r.lodging > peak) throw new Error(n + LODGING_TYPES[r.lodgingType].label + ' 상한 ' + cap.toLocaleString('ko-KR') + '원(성수기 등 ' + peak.toLocaleString('ko-KR') + '원)을 넘을 수 없습니다.');
@@ -257,13 +262,13 @@ export function evidenceCheck(rows, files) {
   const name = r => r.no + '번째 구간(' + r.date.slice(5).replace('-', '/') + ' ' + r.origin + ' → ' + r.destination + ')';
   const road = [];
   rows.forEach((r, i) => {
+    if (r.etc > 0 && !at(i)) throw new Error(name(r) + ': 통행료·주차비 영수증을 첨부하세요.');
     if (!isMove(r)) return;
     if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
     if (r.transport !== CAR) return;
     if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
     if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
     if (r.road === '국도') road.push(i);
-    if (r.etc > 0 && !at(i)) throw new Error(name(r) + ': 통행료·주차비 영수증을 첨부하세요.');
   });
   if (road.length && !road.some(at)) throw new Error('주유 영수증으로 증빙하는 구간이 있으면 출장지나 이동 경로의 주유소 카드전표·현금영수증을 1장 이상 첨부하세요. (여비규정 제9조의5③)');
 }
