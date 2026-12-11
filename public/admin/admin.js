@@ -235,10 +235,13 @@ function settingsTab() {
   const st = S.storage;
   const pct = st ? Math.min(100, st.total / st.limit * 100) : 0;
   return `<div class="grid"><section class="panel"><h2>유류대 단가 (원/km)</h2>
-    <p class="k" style="margin:0">분기마다 한 줄 넣으세요. 출장 시작일 기준으로 가장 최근 단가가 쓰여요. 단가 = 휘발유 평균가 ÷ 10km + 소모품비 90원</p>
-    <table><tr><th>적용 시작일</th><th class="n">단가</th><th>메모</th></tr>${(S.fuel || []).map(r => `<tr><td>${esc(r.start_date)}</td><td class="n">${r.rate}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</table>
-    <div class="row3"><input class="in" type="date" id="fuelDate"><input class="in" id="fuelRate" inputmode="numeric" placeholder="단가"><input class="in" id="fuelNote" placeholder="메모"></div>
-    <button type="button" class="btn" id="fuelSave">단가 저장</button></section>
+    <p class="k" style="margin:0">매일 오피넷(한국석유공사)의 전국 보통휘발유 평균가격을 자동으로 받아요. 자가용 운임은 <b>출장 첫날</b>의 단가로 계산해요(그날 값이 없으면 바로 전 날짜 값). 단가 = 휘발유 평균가 ÷ 연비 10km + 소모품비 90원</p>
+    <button type="button" class="btn line" id="fuelSync">지금 오피넷에서 받기</button>
+    <table><tr><th>날짜</th><th class="n">단가</th><th>근거</th></tr>${(S.fuel || []).slice(0, S.fuelAll ? 999 : 10).map(r => `<tr><td>${esc(r.start_date)}</td><td class="n">${r.rate}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</table>
+    ${(S.fuel || []).length > 10 && !S.fuelAll ? `<button type="button" class="btn line" id="fuelAll">전체 보기 (${S.fuel.length}건)</button>` : ''}
+    <details><summary class="k">직접 입력 (오피넷 값을 고치거나 비어 있는 날짜를 채울 때)</summary>
+    <div class="row3"><input class="in" type="date" id="fuelDate"><input class="in" id="fuelRate" inputmode="numeric" placeholder="단가(원/km)"><input class="in" id="fuelNote" placeholder="메모"></div>
+    <button type="button" class="btn" id="fuelSave">단가 저장</button><p class="k" style="margin:0">직접 넣은 날짜는 오피넷 값으로 덮어쓰지 않아요.</p></details></section>
     <section class="panel"><h2>앱 주소</h2><p class="k" style="margin:0">직원에게 이 주소를 보내 주세요. 휴대폰에서 열고 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
       <input class="in" readonly value="${esc(appUrl())}"><button type="button" class="btn line" id="copyUrl">주소 복사</button></section>
     <section class="panel"><h2>사진·PDF 보관함</h2>
@@ -331,6 +334,8 @@ $('main').addEventListener('click', async e => {
     if (r) { await loadEmps(); render(); toast(`${r.name} 님 PIN을 초기화했어요. [처음 사용]으로 다시 가입하면 돼요.`); } return;
   }
   // 설정
+  if (el.id === 'fuelSync') { const r = await run(() => api('admin.sync_fuel')); if (r) toast(r.ok ? `오피넷 가격 ${r.saved}일치를 반영했어요` : r.error); await run(loadSettings); return render(); }
+  if (el.id === 'fuelAll') { S.fuelAll = true; render(); return; }
   if (el.id === 'fuelSave') { await run(() => api('admin.set_fuel', { start_date: $('fuelDate').value, rate: $('fuelRate').value, note: $('fuelNote').value }), '저장했어요'); await run(loadSettings); return render(); }
   if (el.id === 'copyUrl') return copy(appUrl(), '주소를 복사했어요');
 });
