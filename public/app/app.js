@@ -1,7 +1,7 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, LODGING_TYPES, computeRows, isMove, categoryCheck, lodgingTypeOf } from './rules.js';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, computeRows, isMove, categoryCheck, lodgingTypeOf } from './rules.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
@@ -85,7 +85,7 @@ const dropDraft = id => { try { localStorage.removeItem(draftKey(id)); } catch (
 // ── 출장 → 처음 일정 (첫날 소속→출장지, 가운데 날 출장지, 마지막 날 출장지→소속) ──
 function initialForm(trip) {
   const br = S.me.branch || '', dest = trip.destination, ds = days(trip.start_date, trip.end_date);
-  const leg = (date, origin, destination) => ({ date, origin, waypoint: '', destination, transport: '', km: 0, kakaoKm: null, kmEdited: false, fare: '', etc: '', receipts: [], proof: null, routeErr: '' });
+  const leg = (date, origin, destination) => ({ date, origin, waypoint: '', destination, transport: '', road: '', km: 0, kakaoKm: null, kmEdited: false, fare: '', etc: '', receipts: [], proof: null, routeErr: '' });
   const legs = ds.length === 1 ? [leg(ds[0], br, dest), leg(ds[0], dest, br)]
     : ds.map((d, i) => i === 0 ? leg(d, br, dest) : i === ds.length - 1 ? leg(d, dest, br) : leg(d, dest, dest));
   const dayInfo = {};
@@ -103,15 +103,16 @@ function formFromClaim(trip, claim) {
   f.legs = claim.rows.map((r, i) => {
     const pf = files.find(x => x.kind === 'route' && x.row_index === i);
     return { date: r.date, origin: r.origin, waypoint: r.waypoint, destination: r.destination, transport: r.transport, km: r.km, kakaoKm: null,
-      kmEdited: !!r.needsProof, fare: r.transport && !NO_FARE.includes(r.transport) && r.transport !== CAR ? commas(r.fare) : '', etc: commas(r.etc),
-      receipts: [], proof: pf ? { path: pf.path, name: pf.name, thumb: pf.url, kept: true } : null, routeErr: '' };
+      road: r.road || '', kmEdited: !!r.needsProof, fare: r.transport && !NO_FARE.includes(r.transport) && r.transport !== CAR ? commas(r.fare) : '', etc: commas(r.etc),
+      receipts: files.filter(x => x.kind === 'receipt' && x.row_index === i).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true })),
+      proof: pf ? { path: pf.path, name: pf.name, thumb: pf.url, kept: true } : null, routeErr: '' };
   });
   const seen = {};
   claim.rows.forEach(r => { const d = f.days[r.date]; if (!d) return;
     if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; d.lodging = r.lodging ? commas(r.lodging) : '';
       d.lodgingType = r.lodgingType || ''; d.lodgingReason = r.lodgingReason || ''; d.lodgingPlace = r.lodgingPlace || ''; } });
-  f.keptFiles = files.filter(x => x.kind === 'receipt').map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
-  f.keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof).map(l => l.proof.path)];
+  f.keptFiles = files.filter(x => x.kind === 'receipt' && (x.row_index == null || !f.legs[x.row_index])).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
+  f.keep = [...f.keptFiles.map(x => x.path), ...f.legs.flatMap(l => l.receipts.map(r => r.path)), ...f.legs.filter(l => l.proof).map(l => l.proof.path)];
   return f;
 }
 
@@ -123,7 +124,7 @@ function toRows(f) {
     const first = !firstOfDay[l.date]; firstOfDay[l.date] = true;
     const d = f.days[l.date] || {};
     const mv = moving(l);
-    return { no: i + 1, date: l.date, origin: l.origin.trim(), waypoint: l.waypoint, destination: l.destination.trim(), transport: mv ? l.transport : '',
+    return { no: i + 1, date: l.date, origin: l.origin.trim(), waypoint: l.waypoint, destination: l.destination.trim(), transport: mv ? l.transport : '', road: mv && l.transport === CAR ? l.road || '' : '',
       km: mv ? num(l.km) : 0, fare: num(l.fare), etc: num(l.etc), meals: first ? d.meals : 0, mealReason: '',
       lodging: first ? num(d.lodging) : 0,
       lodgingType: first ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
@@ -249,7 +250,12 @@ function claimScreens() {
     { id: 'cat', t: '구분', ok: () => APP_CATEGORIES.includes(f.category) && (f.category !== INNER || INNER_HOURS.includes(f.innerHours)) && (f.category !== '기타' || f.categoryEtc.trim()),
       why: () => f.category === INNER && !f.innerHours ? '출장 시간을 골라 주세요' : f.category === '기타' ? '기타 내용을 적어 주세요' : '구분을 골라 주세요',
       body: () => `<h2>어떤 출장이었나요?</h2><p class="sub">${esc(S.trip.name)} · ${esc(S.trip.destination)}</p>
-        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장'], ['근무지내', '근무지내'], ['기타', '기타']], '', f.category)}
+        ${ch('category', [['근무지외', '근무지외', '다른 시·군으로 간 출장 (왕복 12km 이상)'], ['근무지내', '근무지내', '같은 시·군 안, 또는 왕복 12km 미만'], ['기타', '기타']], '', f.category)}
+        <div class="note"><b>근무지내·근무지외 기준</b> (조합 사무규칙 제12조②, 여비규정 제3조②)<br>
+          · <b>근무지내</b>: 같은 시·군 안에서의 출장이거나, 왕복 거리가 12km 미만인 출장. 광역시는 구가 달라도 같은 시예요.<br>
+          · <b>근무지외</b>: 그 밖의 출장 (다른 시·군이고 왕복 12km 이상)<br>
+          예) 대전 유성구 → 대전 서구: 근무지내 · 진주 → 사천(왕복 약 30km): 근무지외<br>
+          근무지내는 출장 시간 4시간 이상 3만원, 4시간 미만 2만원이고, 왕복 2km 이내는 지급하지 않아요.</div>
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
         ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
         <p class="hint" style="text-align:left">국외 출장은 앱으로 청구하지 않아요. 담당자에게 문의하세요.</p>` },
@@ -291,7 +297,13 @@ function legWhy(l) {
   if (!TRANSPORTS.includes(l.transport)) return '교통편을 골라 주세요';
   if (l.transport === CAR && !(num(l.km) > 0)) return '실제 이동거리를 넣어 주세요';
   if ((l.transport === 'KTX' || l.transport === '버스') && !(num(l.fare) > 0)) return '운임(원)을 넣어 주세요';
-  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length && !S.f.keptFiles.length) return '승차권이나 영수증 사진을 올려 주세요';
+  if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length) return '이 구간 승차권이나 영수증 사진을 올려 주세요';
+  if (l.transport === CAR) {
+    if (!ROADS.includes(l.road)) return '고속도로를 이용했는지 골라 주세요';
+    if (l.road === '고속도로' && !l.receipts.length) return '이 구간 고속도로 통행영수증이나 하이패스 이용내역을 올려 주세요';
+    if (num(l.etc) > 0 && !l.receipts.length) return '통행료·주차비 영수증을 올려 주세요';
+    if (l.road === '국도' && !S.f.legs.some(x => moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length)) return '주유소 카드전표나 현금영수증을 올려 주세요 (국도로 다닌 구간 중 한 곳)';
+  }
   if (proofNeeded(l) && !l.proof) return '경로 증빙(네비·지도 캡처)을 올려 주세요';
   return '';
 }
@@ -306,12 +318,20 @@ function legScreen(l, i) {
     ${l.routeErr || l.kmEdited ? `<label class="field"><span>실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}`;
   const proof = proofNeeded(l) ? `<div class="field"><span>경로 증빙 (네비·지도 캡처) — 청구서에 이 사진이 들어가요</span>
       ${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : '';
-  const receipts = RECEIPT_TRANSPORTS.includes(t) ? `<div class="field"><span>${ticket ? '승차권·영수증 사진' : '고속도로 통행·주유 영수증 사진'}${ticket ? '' : ' (청구 전체에서 1장 이상)'}</span>
-      ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권, 영수증 등 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}
-      ${S.f.keptFiles.length && !l.receipts.length ? '<span class="k">앞서 낸 영수증도 함께 제출돼요.</span>' : ''}</div>` : '';
+  const fuelElsewhere = t === CAR && l.road === '국도' && !l.receipts.length && S.f.legs.some(x => x !== l && moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length);
+  const roadBox = t === CAR ? `<div class="field"><span>이 구간은 어떤 길로 다녀왔나요?</span>
+      ${ch('road:' + i, [['고속도로', '고속도로 이용', '통행영수증 또는 하이패스 이용내역'], ['국도', '국도·일반도로만', '주유소 카드전표·현금영수증']], 'two', l.road)}
+      <div class="note">자가용은 출장 사실을 확인할 수 있는 증빙을 내야 해요 (여비규정 제9조③).<br>
+      · <b>고속도로</b>: 갈 때·올 때 구간마다 통행영수증이나 하이패스 이용내역(앱·홈페이지 캡처)<br>
+      · <b>국도만</b>: 출장지나 이동 경로의 주유소에서 결제한 카드전표·현금영수증 1장 이상<br>
+      주유비는 따로 지급하지 않아요. 유류비는 거리 × 1km 단가로 계산돼요.</div></div>` : '';
+  const rcLabel = ticket ? '이 구간 승차권·영수증 사진' : l.road === '고속도로' ? '고속도로 통행영수증 또는 하이패스 이용내역 (이 구간)'
+    : l.road === '국도' ? '주유소 카드전표·현금영수증' + (fuelElsewhere ? ' — 다른 구간에 올려서 이 구간은 없어도 돼요' : '') : '영수증 사진';
+  const receipts = RECEIPT_TRANSPORTS.includes(t) && (t !== CAR || l.road) ? `<div class="field"><span>${rcLabel}</span>
+      ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권, 영수증 등 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}</div>` : '';
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
-  const etc = t === CAR ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
-  return head + route + kmBox + proof + fare + receipts + etc +
+  const etc = t === CAR && l.road ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요 · 적으면 그 영수증도 올려 주세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
+  return head + route + kmBox + proof + fare + roadBox + receipts + etc +
     (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(전체 300km 이상이면 하루 3만원)에만 쓰여요.</div>` : '');
 }
 const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== S.trip.end_date && S.f.legs.some(l => l.date === d));
@@ -581,11 +601,11 @@ async function submit() {
   try {
     const rows = toRows(f);
     const receipts = [
-      ...f.legs.flatMap((l, i) => l.receipts.map((r, k) => ({ path: r.path, name: `${i + 1}구간 ${tl(l.transport)} ${l.transport === 'KTX' || l.transport === '버스' ? '승차권' : '영수증'}${l.receipts.length > 1 ? ' ' + (k + 1) : ''} (${md(l.date)})` }))),
+      ...f.legs.flatMap((l, i) => l.receipts.filter(r => !r.kept).map((r, k) => ({ row: i, path: r.path, name: `${i + 1}구간 ${tl(l.transport)} ${l.transport === 'KTX' || l.transport === '버스' ? '승차권' : l.road === '고속도로' ? '통행료·하이패스' : l.road === '국도' ? '주유 영수증' : '영수증'}${l.receipts.length > 1 ? ' ' + (k + 1) : ''} (${md(l.date)})` }))),
       ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
     ].filter(r => !String(r.path).startsWith(S.trip.id));
     const proofs = f.legs.map((l, i) => l.proof && !l.proof.kept ? { row: i, path: l.proof.path, name: `${i + 1}구간 경로 캡처` } : null).filter(Boolean);
-    const keep = [...f.keptFiles.map(x => x.path), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path)];
+    const keep = [...f.keptFiles.map(x => x.path), ...f.legs.flatMap(l => l.receipts.filter(r => r.kept).map(r => r.path)), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path)];
     const r = await api('submit', { trip_id: S.trip.id, category: f.category, categoryEtc: f.categoryEtc, innerHours: f.innerHours, noDouble: f.noDouble === true,
       fareReason: fareReasonOf(f), branch: f.branch, bank: f.bank, account: f.account, holder: f.holder, rows, receipts, proofs, keep });
     dropDraft(S.trip.id);
@@ -624,6 +644,7 @@ $('scr').addEventListener('click', async e => {
     if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; if ((S.branches.find(b => b.name === S.setup.branch) || {}).region !== v) S.setup.branch = ''; } else if (k === 'branch') S.setup.branch = v; return render(); }
     const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/); let m2;
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
+    else if ((m2 = k.match(/^road:(\d+)$/))) { f.legs[+m2[1]].road = v; saveDraft(); return render(); }
     else if ((m2 = k.match(/^trans:(\d+)$/))) {   // 교통편: 첫 구간을 고르면 아직 안 고른 구간도 같게
       const i = +m2[1]; f.legs[i].transport = v;
       const mv = f.legs.filter(moving); if (mv[0] === f.legs[i]) mv.forEach(l => { if (!l.transport) l.transport = v; });

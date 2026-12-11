@@ -52,6 +52,8 @@ export const TRANSPORTS = ['KTX', '버스', '자차', '조합차량', '동승', 
 export const CAR = '자차';
 export const NO_FARE = ['조합차량', '동승', '도보'];          // 운임 0원
 export const RECEIPT_TRANSPORTS = ['KTX', '버스', '자차'];   // 운임 영수증 필수
+// 자가용 출장 사실 증빙 (여비규정 제9조③): 고속도로는 통행영수증(하이패스 이용내역 포함), 국도는 주유소 카드전표·현금영수증
+export const ROADS = ['고속도로', '국도'];
 export const FARE_REASONS = [
   '대중교통 이용', '도보',
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
@@ -118,6 +120,7 @@ export function computeRows(input, trip, opts) {
       lodging: toWon(r.lodging), lodgingType: LODGING_TYPES[r.lodgingType] ? r.lodgingType : '',
       lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
       etc: toWon(r.etc), daily: 0,
+      road: transport === CAR && move && ROADS.includes(r.road) ? r.road : '',
       dailyManual: String(r.daily == null ? '' : r.daily).trim() === '' ? null : toWon(r.daily),
       needsProof: move && r.needsProof === true,
     };
@@ -160,7 +163,8 @@ export function computeRows(input, trip, opts) {
 }
 
 // 제출 전체 검증 (구분·사유·계좌·영수증)
-export function checkClaim(c, rows, receiptsCount) {
+// files: 운임 영수증 [{row: 구간 번호(0부터) 또는 null}]
+export function checkClaim(c, rows, files) {
   if (c.category === '국외') throw new Error('국외 출장은 앱으로 청구할 수 없습니다. 담당자에게 문의하세요.');
   if (!CATEGORIES.includes(c.category)) throw new Error('구분을 선택하세요.');
   if (c.category === '기타' && !String(c.categoryEtc || '').trim()) throw new Error('구분이 기타이면 내용을 입력하세요.');
@@ -169,10 +173,27 @@ export function checkClaim(c, rows, receiptsCount) {
   }
   if (!String(c.bank || '').trim() || !String(c.account || '').trim() || !String(c.holder || '').trim()) throw new Error('입금 계좌 정보를 모두 입력하세요.');
   if (!/^[\d-]+$/.test(String(c.account).trim())) throw new Error('계좌번호는 숫자와 - 만 입력하세요.');
-  if (rows.some(r => isMove(r) && RECEIPT_TRANSPORTS.includes(r.transport)) && !receiptsCount) {
-    throw new Error('KTX·버스·자차를 이용한 구간이 있으면 운임 영수증을 1장 이상 첨부하세요.');
-  }
+  evidenceCheck(rows, files);
   if (c.noDouble !== true) throw new Error('공단에서 이 출장의 여비를 받지 않았는지 확인해 주세요. (사무규칙 제11조⑥)');
+}
+
+// 구간별 증빙 확인 (제출 전에 막음)
+//  KTX·버스: 그 구간 승차권·영수증 / 자차 고속도로: 그 구간 통행영수증 또는 하이패스 이용내역
+//  자차 국도: 국도로 다닌 구간 중 한 곳 이상에 주유소 카드전표·현금영수증 / 통행료·주차비를 적었으면 그 구간 영수증
+export function evidenceCheck(rows, files) {
+  const at = i => (files || []).filter(f => f && f.row === i).length;
+  const name = r => r.no + '번째 구간(' + r.date.slice(5).replace('-', '/') + ' ' + r.origin + ' → ' + r.destination + ')';
+  const road = [];
+  rows.forEach((r, i) => {
+    if (!isMove(r)) return;
+    if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
+    if (r.transport !== CAR) return;
+    if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 고속도로를 이용했는지, 국도로만 다녔는지 고르세요.');
+    if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 고속도로 통행영수증이나 하이패스 이용내역을 첨부하세요. (여비규정 제9조③)');
+    if (r.road === '국도') road.push(i);
+    if (r.etc > 0 && !at(i)) throw new Error(name(r) + ': 통행료·주차비 영수증을 첨부하세요.');
+  });
+  if (road.length && !road.some(at)) throw new Error('국도로 자가용을 이용했으면 출장지나 이동 경로의 주유소 카드전표·현금영수증을 1장 이상 첨부하세요. (여비규정 제9조③)');
 }
 
 // 구분 확인: 모든 장소가 같은 시·군이면 근무지내, 다른 시·군이고 12km 이상이면 근무지외 (여비규정 제3조②)
