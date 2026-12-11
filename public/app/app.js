@@ -455,7 +455,7 @@ function legScreen(l, i) {
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR && l.road ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요 · 적으면 그 영수증도 올려 주세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
   return head + route + kmBox + proof + fare + roadBox + shareBox + receipts + etc +
-    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(왕복 300km 이상이면 일비 5천원 추가)에만 쓰여요.</div>` : '');
+    (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(왕복 300km 이상이면 날마다 일비 5천원 추가)에만 쓰여요.</div>` : '');
 }
 const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== S.trip.end_date && S.f.legs.some(l => l.date === d));
 function mealsWhy() {

@@ -2,7 +2,7 @@
 
 export const RULES = {
   DAILY_BASE: 25000,            // 일비 (1일)
-  DAILY_LONG_EXTRA: 5000,       // 왕복 출장거리 DAILY_LONG_KM 이상이면 출장 1번에 일비 5천원 추가 (여비규정 별표1 비고11)
+  DAILY_LONG_EXTRA: 5000,       // 왕복 출장거리 DAILY_LONG_KM 이상이면 출장한 날마다 일비 5천원 추가 (여비규정 별표1 비고11)
   DAILY_LONG_KM: 300,
   INNER_DAILY_LONG: 30000,      // 근무지내 4시간 이상
   INNER_DAILY_SHORT: 20000,     // 근무지내 4시간 미만
@@ -212,7 +212,7 @@ export function computeRows(input, trip, opts) {
     if (r.lodging <= cap) r.lodgingReason = '';
   });
 
-  // 일비: 날짜별 1회 (근무지내는 출장 시간 기준). 전체 이동거리 300km 이상이면 첫날 일비에 5천원을 한 번만 더함
+  // 일비: 날짜별 1회 (근무지내는 출장 시간 기준). 전체 이동거리 300km 이상이면 날마다 5천원 더함
   // 조합·법인 차량을 탄 날만 1만원 감액
   const totalKm = rows.reduce((a, r) => a + r.km, 0);
   const carDays = new Set(rows.filter(r => r.transport === '조합차량').map(r => r.date));
@@ -225,8 +225,7 @@ export function computeRows(input, trip, opts) {
   const moved = rows.filter(r => isMove(r));
   const tooShort = !!opts.inner && moved.length > 0 && moved.every(r => r.km > 0) && totalKm <= RULES.INNER_NONE_KM;
   const seen = {};
-  let extra = longExtra;
-  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)) + extra; extra = 0; } });
+  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)) + longExtra; } });
   rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
 
   // 하루 식비 상한
