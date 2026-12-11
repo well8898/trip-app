@@ -282,6 +282,7 @@ export function evidenceCheck(rows, files) {
 // 구분 확인: 모든 장소가 같은 시·군이면 근무지내, 다른 시·군이고 12km 이상이면 근무지외 (여비규정 제3조②)
 // places: 이동 구간마다 [주소...] (길찾기 결과). 주소를 모르면 판단하지 않음
 export function categoryCheck(category, placesPerLeg, totalKm) {
+  if (category === '근무지외' && totalKm > 0 && totalKm < RULES.INNER_KM) return '왕복 ' + totalKm + 'km로 12km 미만이라 근무지내 출장이에요. 구분을 근무지내로 바꿔 주세요.';
   const all = placesPerLeg.flat();
   if (!all.length || all.some(a => !siGun(a))) return null;
   const set = [...new Set(all.map(siGun))];
