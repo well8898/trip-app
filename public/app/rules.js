@@ -52,8 +52,10 @@ export const TRANSPORTS = ['KTX', '버스', '자차', '조합차량', '동승', 
 export const CAR = '자차';
 export const NO_FARE = ['조합차량', '동승', '도보'];          // 운임 0원
 export const RECEIPT_TRANSPORTS = ['KTX', '버스', '자차'];   // 운임 영수증 필수
-// 자가용 출장 사실 증빙 (여비규정 제9조③): 고속도로는 통행영수증(하이패스 이용내역 포함), 국도는 주유소 카드전표·현금영수증
+// 자가용 출장 사실 증빙 (여비규정 제9조의5③): 직원이 증빙 방법을 고름
+//  '고속도로' = 하이패스 이용내역·고속도로 통행영수증 (구간마다), '국도' = 주유소 카드전표·현금영수증 (출장 전체에서 1장 이상)
 export const ROADS = ['고속도로', '국도'];
+export const ROAD_LABEL = { 고속도로: '하이패스·통행영수증', 국도: '주유 영수증' };
 export const FARE_REASONS = [
   '대중교통 이용', '도보',
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
@@ -188,12 +190,12 @@ export function evidenceCheck(rows, files) {
     if (!isMove(r)) return;
     if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
     if (r.transport !== CAR) return;
-    if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 고속도로를 이용했는지, 국도로만 다녔는지 고르세요.');
-    if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 고속도로 통행영수증이나 하이패스 이용내역을 첨부하세요. (여비규정 제9조③)');
+    if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
+    if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
     if (r.road === '국도') road.push(i);
     if (r.etc > 0 && !at(i)) throw new Error(name(r) + ': 통행료·주차비 영수증을 첨부하세요.');
   });
-  if (road.length && !road.some(at)) throw new Error('국도로 자가용을 이용했으면 출장지나 이동 경로의 주유소 카드전표·현금영수증을 1장 이상 첨부하세요. (여비규정 제9조③)');
+  if (road.length && !road.some(at)) throw new Error('주유 영수증으로 증빙하는 구간이 있으면 출장지나 이동 경로의 주유소 카드전표·현금영수증을 1장 이상 첨부하세요. (여비규정 제9조의5③)');
 }
 
 // 구분 확인: 모든 장소가 같은 시·군이면 근무지내, 다른 시·군이고 12km 이상이면 근무지외 (여비규정 제3조②)

@@ -299,10 +299,10 @@ function legWhy(l) {
   if ((l.transport === 'KTX' || l.transport === '버스') && !(num(l.fare) > 0)) return '운임(원)을 넣어 주세요';
   if ((l.transport === 'KTX' || l.transport === '버스') && !l.receipts.length) return '이 구간 승차권이나 영수증 사진을 올려 주세요';
   if (l.transport === CAR) {
-    if (!ROADS.includes(l.road)) return '고속도로를 이용했는지 골라 주세요';
-    if (l.road === '고속도로' && !l.receipts.length) return '이 구간 고속도로 통행영수증이나 하이패스 이용내역을 올려 주세요';
+    if (!ROADS.includes(l.road)) return '증빙 방법을 골라 주세요';
+    if (l.road === '고속도로' && !l.receipts.length) return '이 구간 하이패스 이용내역이나 통행영수증을 올려 주세요';
     if (num(l.etc) > 0 && !l.receipts.length) return '통행료·주차비 영수증을 올려 주세요';
-    if (l.road === '국도' && !S.f.legs.some(x => moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length)) return '주유소 카드전표나 현금영수증을 올려 주세요 (국도로 다닌 구간 중 한 곳)';
+    if (l.road === '국도' && !S.f.legs.some(x => moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length)) return '주유 영수증(카드전표·현금영수증)을 올려 주세요';
   }
   if (proofNeeded(l) && !l.proof) return '경로 증빙(네비·지도 캡처)을 올려 주세요';
   return '';
@@ -319,14 +319,14 @@ function legScreen(l, i) {
   const proof = proofNeeded(l) ? `<div class="field"><span>경로 증빙 (네비·지도 캡처) — 청구서에 이 사진이 들어가요</span>
       ${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : '';
   const fuelElsewhere = t === CAR && l.road === '국도' && !l.receipts.length && S.f.legs.some(x => x !== l && moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length);
-  const roadBox = t === CAR ? `<div class="field"><span>이 구간은 어떤 길로 다녀왔나요?</span>
-      ${ch('road:' + i, [['고속도로', '고속도로 이용', '통행영수증 또는 하이패스 이용내역'], ['국도', '국도·일반도로만', '주유소 카드전표·현금영수증']], 'two', l.road)}
-      <div class="note">자가용은 출장 사실을 확인할 수 있는 증빙을 내야 해요 (여비규정 제9조③).<br>
-      · <b>고속도로</b>: 갈 때·올 때 구간마다 통행영수증이나 하이패스 이용내역(앱·홈페이지 캡처)<br>
-      · <b>국도만</b>: 출장지나 이동 경로의 주유소에서 결제한 카드전표·현금영수증 1장 이상<br>
+  const roadBox = t === CAR ? `<div class="field"><span>이 구간 증빙은 무엇으로 낼까요?</span>
+      ${ch('road:' + i, [['고속도로', '하이패스 증빙', '하이패스 이용내역·통행영수증'], ['국도', '주유 증빙', '주유소 카드전표·현금영수증']], 'two', l.road)}
+      <div class="note">자가용은 출장한 사실을 확인할 수 있는 증빙을 내야 해요 (여비규정 제9조의5③).<br>
+      · <b>하이패스 증빙</b>: 이 구간의 하이패스 이용내역(앱·홈페이지 캡처)이나 고속도로 통행영수증 — 갈 때·올 때 구간마다<br>
+      · <b>주유 증빙</b>: 출장지나 이동 경로의 주유소에서 결제한 카드전표·현금영수증 — 출장 전체에서 1장 이상<br>
       주유비는 따로 지급하지 않아요. 유류비는 거리 × 1km 단가로 계산돼요.</div></div>` : '';
-  const rcLabel = ticket ? '이 구간 승차권·영수증 사진' : l.road === '고속도로' ? '고속도로 통행영수증 또는 하이패스 이용내역 (이 구간)'
-    : l.road === '국도' ? '주유소 카드전표·현금영수증' + (fuelElsewhere ? ' — 다른 구간에 올려서 이 구간은 없어도 돼요' : '') : '영수증 사진';
+  const rcLabel = ticket ? '이 구간 승차권·영수증 사진' : l.road === '고속도로' ? '하이패스 이용내역 또는 통행영수증 (이 구간)'
+    : l.road === '국도' ? '주유 영수증 (카드전표·현금영수증)' + (fuelElsewhere ? ' — 다른 구간에 올려서 이 구간은 없어도 돼요' : '') : '영수증 사진';
   const receipts = RECEIPT_TRANSPORTS.includes(t) && (t !== CAR || l.road) ? `<div class="field"><span>${rcLabel}</span>
       ${thumbs(l.receipts, 'rc' + i)}${photoBtn(ticket ? '승차권, 영수증 등 사진 올리기' : '영수증 올리기', `data-rc="${i}"`, l.receipts.length > 0)}</div>` : '';
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
