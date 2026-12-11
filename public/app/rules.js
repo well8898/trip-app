@@ -43,7 +43,7 @@ export function lodgingTypeOf(address) {
   const sido = SIDO[String(address || '').trim().split(/\s+/)[0]] || String(address || '').trim().split(/\s+/)[0];
   return sido === '서울' ? '서울' : METRO.includes(sido) ? '광역' : sido ? '기타' : '';
 }
-export const CATEGORIES = ['근무지내', '근무지외', '국외', '기타'];   // 청구서 칸 (국외는 앱에서 받지 않음)
+export const CATEGORIES = ['근무지내', '근무지외', '국외', '기타'];   // 청구서 칸 (국외는 담당자가 국외로 만든 출장에서만)
 export const APP_CATEGORIES = ['근무지외', '근무지내', '기타'];
 export const INNER = '근무지내';
 export const INNER_HOURS = ['4시간 이상', '4시간 미만'];
@@ -65,6 +65,70 @@ export const FARE_REASONS = [
   '5. 무거운 짐을 운반해야 하는 경우',
   '해당없음',
 ];
+
+// 국외 여비 (조합 사무규칙 제13조 → 공단 여비규정 별표3, 일반직 이하 기준)
+//  일비·식비: 하루 달러 정액 (식비는 제공받은 끼니만큼 3분의 1씩 줄임), 숙박비: 실비(1박 상한), 교통비: 실비(원화)
+export const ABROAD = {
+  DAILY_USD: 30,
+  GRADES: { 가: { meal: 81, lodging: 176 }, 나: { meal: 59, lodging: 137 }, 다: { meal: 44, lodging: 106 }, 라: { meal: 37, lodging: 81 } },
+  GRADE_EXAMPLES: {
+    가: '뉴욕, 도쿄, 런던, 로스앤젤레스, 모스크바, 샌프란시스코, 싱가포르, 워싱턴 D.C., 제네바, 파리, 홍콩',
+    나: '일본·미국·캐나다(가 도시 외), 베이징, 타이완, 오스트레일리아, 독일·영국·프랑스(가 도시 외)·스페인·이탈리아 등 서유럽, 아랍에미리트, 사우디아라비아 등',
+    다: '중국(베이징 외), 말레이시아, 인도네시아, 필리핀, 태국, 뉴질랜드, 브라질, 체코 등',
+    라: '베트남, 몽골, 캄보디아, 라오스, 미얀마, 네팔, 우즈베키스탄 등',
+  },
+  MAX_FARES: 20,
+};
+const usd = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s$]/g, '')); return n > 0 ? Math.round(n * 100) / 100 : 0; };
+export function tripDays(s, e) {
+  const out = []; const d = new Date(String(s) + 'T00:00:00Z'), end = new Date(String(e) + 'T00:00:00Z');
+  for (; d <= end && out.length < 62; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+// input: { days: [{date, provided: 제공받은 끼니 0~3, lodgingUsd}], fares: [{date, desc, krw}] }
+// ab: { country, city, grade, fx }  →  rows (날짜마다 1줄 + 교통비 1줄씩), totals(원), usd(달러 합계)
+export function computeAbroad(input, trip, ab) {
+  const G = ABROAD.GRADES[ab && ab.grade];
+  const fx = Number(ab && ab.fx);
+  if (!G || !(fx > 0)) throw new Error('국외 출장 정보(등급·환율)가 없습니다. 담당자에게 문의하세요.');
+  const place = [ab.country, ab.city].filter(Boolean).join(' ');
+  const inDays = Array.isArray(input && input.days) ? input.days : [];
+  const days = tripDays(trip.start_date, trip.end_date);
+  const krw = u => Math.round(u * fx);
+  const rows = days.map((date, i) => {
+    const x = inDays.find(d => d && d.date === date) || {};
+    const provided = Math.min(3, Math.max(0, Math.floor(Number(x.provided) || 0)));
+    const mealUsd = Math.round(G.meal * (3 - provided) / 3 * 100) / 100;
+    const lodgingUsd = date === String(trip.end_date) ? 0 : usd(x.lodgingUsd);
+    if (lodgingUsd > G.lodging) throw new Error(date.slice(5).replace('-', '/') + ' 숙박비 $' + lodgingUsd + '가 1박 상한 $' + G.lodging + '을 넘습니다.');
+    return { no: i + 1, date, origin: place, waypoint: '', destination: place, transport: '', km: 0, fare: 0,
+      daily: krw(ABROAD.DAILY_USD), meal: krw(mealUsd), lodging: krw(lodgingUsd), etc: 0,
+      usd: { daily: ABROAD.DAILY_USD, meal: mealUsd, lodging: lodgingUsd, provided } };
+  });
+  const fares = (Array.isArray(input && input.fares) ? input.fares : []).filter(f => f && (String(f.desc || '').trim() || toWon(f.krw)));
+  if (fares.length > ABROAD.MAX_FARES) throw new Error('교통비는 ' + ABROAD.MAX_FARES + '건까지 넣을 수 있습니다.');
+  fares.forEach((f, k) => {
+    const desc = String(f.desc || '').trim().slice(0, 40), amount = toWon(f.krw), date = String(f.date || trip.start_date);
+    if (!desc || !amount) throw new Error('교통비 ' + (k + 1) + '번째: 내용과 금액(원)을 모두 넣으세요.');
+    if (!days.includes(date)) throw new Error('교통비 ' + (k + 1) + '번째: 날짜가 출장 기간을 벗어났습니다.');
+    rows.push({ no: rows.length + 1, date, origin: desc, waypoint: '', destination: '', transport: '실비', km: 0, fare: amount,
+      daily: 0, meal: 0, lodging: 0, etc: 0, abroadFare: true });
+  });
+  const sum = k => rows.reduce((a, r) => a + r[k], 0);
+  const totals = { km: 0, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: 0 };
+  totals.total = totals.fare + totals.daily + totals.lodging + totals.meal;
+  const u = k => Math.round(rows.reduce((a, r) => a + (r.usd ? r.usd[k] : 0), 0) * 100) / 100;
+  totals.usd = { daily: u('daily'), meal: u('meal'), lodging: u('lodging') };
+  return { rows, totals, unionCar: false };
+}
+// 국외 증빙: 숙박비를 넣은 날과 교통비 줄마다 그 영수증
+export function abroadEvidence(rows, files) {
+  const at = i => (files || []).filter(f => f && f.row === i).length;
+  rows.forEach((r, i) => {
+    if (r.lodging > 0 && !at(i)) throw new Error(r.date.slice(5).replace('-', '/') + ' 숙박 영수증을 첨부하세요.');
+    if (r.abroadFare && !at(i)) throw new Error('교통비 「' + r.origin + '」 영수증을 첨부하세요.');
+  });
+}
 
 export const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 export const toWon = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s원]/g, '')); return n > 0 ? Math.round(n) : 0; };
@@ -123,6 +187,8 @@ export function computeRows(input, trip, opts) {
       lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
       etc: toWon(r.etc), daily: 0,
       road: transport === CAR && move && ROADS.includes(r.road) ? r.road : '',
+      // 하이패스 증빙을 앞 구간 사진으로 함께 (그 구간 번호, 0부터)
+      proofWith: transport === CAR && move && r.road === '고속도로' && Number.isInteger(r.proofWith) && r.proofWith >= 0 && r.proofWith < i ? r.proofWith : null,
       dailyManual: String(r.daily == null ? '' : r.daily).trim() === '' ? null : toWon(r.daily),
       needsProof: move && r.needsProof === true,
     };
@@ -167,7 +233,8 @@ export function computeRows(input, trip, opts) {
 // 제출 전체 검증 (구분·사유·계좌·영수증)
 // files: 운임 영수증 [{row: 구간 번호(0부터) 또는 null}]
 export function checkClaim(c, rows, files) {
-  if (c.category === '국외') throw new Error('국외 출장은 앱으로 청구할 수 없습니다. 담당자에게 문의하세요.');
+  if (c.category === '국외' && !c.abroad) throw new Error('국외 출장은 담당자가 국외 출장으로 만든 출장에서만 청구할 수 있습니다. 담당자에게 문의하세요.');
+  if (c.abroad && c.category !== '국외') throw new Error('국외 출장입니다.');
   if (!CATEGORIES.includes(c.category)) throw new Error('구분을 선택하세요.');
   if (c.category === '기타' && !String(c.categoryEtc || '').trim()) throw new Error('구분이 기타이면 내용을 입력하세요.');
   if (rows.some(r => r.transport === CAR && r.km > 0) && !/^[1-5]\./.test(c.fareReason || '')) {
@@ -175,7 +242,7 @@ export function checkClaim(c, rows, files) {
   }
   if (!String(c.bank || '').trim() || !String(c.account || '').trim() || !String(c.holder || '').trim()) throw new Error('입금 계좌 정보를 모두 입력하세요.');
   if (!/^[\d-]+$/.test(String(c.account).trim())) throw new Error('계좌번호는 숫자와 - 만 입력하세요.');
-  evidenceCheck(rows, files);
+  if (c.abroad) abroadEvidence(rows, files); else evidenceCheck(rows, files);
   if (c.noDouble !== true) throw new Error('공단에서 이 출장의 여비를 받지 않았는지 확인해 주세요. (사무규칙 제11조⑥)');
 }
 
@@ -183,7 +250,10 @@ export function checkClaim(c, rows, files) {
 //  KTX·버스: 그 구간 승차권·영수증 / 자차 고속도로: 그 구간 통행영수증 또는 하이패스 이용내역
 //  자차 국도: 국도로 다닌 구간 중 한 곳 이상에 주유소 카드전표·현금영수증 / 통행료·주차비를 적었으면 그 구간 영수증
 export function evidenceCheck(rows, files) {
-  const at = i => (files || []).filter(f => f && f.row === i).length;
+  const own = i => (files || []).filter(f => f && f.row === i).length;
+  // 앞 구간 하이패스 사진으로 함께 증빙한 구간
+  const shared = (r) => r.proofWith != null && rows[r.proofWith] && rows[r.proofWith].transport === CAR && rows[r.proofWith].road === '고속도로' && own(r.proofWith) > 0;
+  const at = i => own(i) || (rows[i] && shared(rows[i]) ? 1 : 0);
   const name = r => r.no + '번째 구간(' + r.date.slice(5).replace('-', '/') + ' ' + r.origin + ' → ' + r.destination + ')';
   const road = [];
   rows.forEach((r, i) => {

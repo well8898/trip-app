@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js';
-import { RULES, TRANSPORTS, LODGING_TYPES } from '../app/rules.js';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -110,7 +110,8 @@ document.addEventListener('click', e => {
 function newForm(from) {
   const s = today();
   return { purpose: from?.purpose || '', destination: from?.destination || '진주본사', start: from ? '' : s, end: from ? '' : s,
-    deadline: '', paste: '', match: [], copyFrom: from?.id || '' };
+    deadline: '', paste: '', match: [], copyFrom: from?.id || '',
+    kind: from?.abroad ? '국외' : '국내', country: from?.abroad?.country || '', city: from?.abroad?.city || '', grade: from?.abroad?.grade || '', fx: '' };
 }
 function tripsTab() {
   const f = S.form || (S.form = newForm());
@@ -122,7 +123,8 @@ function tripsTab() {
     <div class="acts"><select class="in" id="copySel" style="flex:1"><option value="">지난 출장 복사 (목적·출장지·대상자)</option>${S.trips.slice(0, 40).map(t => `<option value="${t.id}" ${f.copyFrom === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     <label class="field"><span>출장 목적</span><input class="in" id="f_purpose" list="purposes" value="${esc(f.purpose)}" placeholder="예: 임단협 교섭 역량강화 워크숍"></label>
     <datalist id="purposes">${purposes.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-    <label class="field"><span>출장지 (기본 도착지)</span><input class="in" id="f_destination" list="dests" value="${esc(f.destination)}"></label>
+    <label class="field"><span>국내·국외</span><select class="in" id="f_kind" style="max-width:200px"><option ${f.kind === '국내' ? 'selected' : ''}>국내</option><option ${f.kind === '국외' ? 'selected' : ''}>국외</option></select></label>
+    ${f.kind === '국외' ? abroadFields(f) : `<label class="field"><span>출장지 (기본 도착지)</span><input class="in" id="f_destination" list="dests" value="${esc(f.destination)}"></label>`}
     <datalist id="dests">${S.branches.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist>
     <div class="row2"><label class="field"><span>시작일</span><input class="in" type="date" id="f_start" value="${esc(f.start)}"></label>
       <label class="field"><span>종료일</span><input class="in" type="date" id="f_end" value="${esc(f.end)}" min="${esc(f.start)}"></label></div>
@@ -134,6 +136,17 @@ function tripsTab() {
   </section>
   ${tripsList()}</div>
   ${S.detail ? detailHtml() : ''}`;
+}
+// 국외 출장: 나라·도시·등급(별표3, 일반직 이하)·적용 환율
+function abroadFields(f) {
+  const G = ABROAD.GRADES[f.grade];
+  return `<div class="row2"><label class="field"><span>나라</span><input class="in" id="f_country" value="${esc(f.country)}" placeholder="예: 일본"></label>
+      <label class="field"><span>도시</span><input class="in" id="f_city" value="${esc(f.city)}" placeholder="예: 도쿄"></label></div>
+    <div class="row2"><label class="field"><span>등급 (여비규정 별표3)</span><select class="in" id="f_grade"><option value="">고르세요</option>${Object.keys(ABROAD.GRADES).map(g => `<option ${f.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label class="field"><span>적용 환율 (원/달러)</span><input class="in r" id="f_fx" inputmode="decimal" value="${esc(f.fx)}" placeholder="예: 1,385.40"></label></div>
+    <div class="note">${Object.entries(ABROAD.GRADE_EXAMPLES).map(([g, ex]) => `<b>${g}</b> ${esc(ex)}`).join('<br>')}<br>목록에 없는 나라는 수도가 가장 가까운 나라의 등급을 써요 (별표3 비고3).</div>
+    ${G ? `<div class="note ok">일반직 이하 기준 · 일비 $${ABROAD.DAILY_USD} · 식비 $${G.meal} · 숙박 실비 1박 상한 $${G.lodging} (하루 기준)</div>` : ''}
+    <p class="k" style="margin:0">환율은 출국일 매매기준율 등 조합에서 정한 기준으로 넣어 주세요. 직원 화면의 달러 금액이 이 환율로 원화가 돼요.</p>`;
 }
 function tripsList() {
   const q = S.tripQ.trim();
@@ -162,6 +175,7 @@ function detailHtml() {
   const hist = cl => (cl.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}${h.byName ? ' (' + esc(h.byName) + ')' : ''}`).join('<br>');
   return `<section class="panel" id="detail" aria-label="제출 현황"><h2>제출 현황 · ${esc(t.name)}</h2>
     <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
+    ${t.abroad ? `<div class="note">국외 출장 · ${esc(t.abroad.grade)} 등급(일반직 이하) · 적용 환율 1달러 = ${Number(t.abroad.fx).toLocaleString('ko-KR')}원 <button type="button" class="lk2" id="fxEdit">환율 고치기</button></div>` : ''}
     <div class="prog" aria-hidden="true"><i style="width:${pc('확인완료')};background:var(--ok)"></i><i style="width:${pc('보완요청')};background:var(--bad)"></i><i style="width:${pc('제출')};background:var(--navy)"></i></div>
     <div class="legend"><span style="--c:var(--ok)">확인완료 ${c.확인완료}</span><span style="--c:var(--bad)">보완요청 ${c.보완요청}</span><span style="--c:var(--navy)">확인 대기 ${c.제출}</span><span style="--c:var(--line)">미제출 ${c.미제출}</span><span>청구 합계 ${won(total)}원</span></div>
     <div class="acts">
@@ -298,6 +312,12 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.pf) { S.peopleF = el.dataset.pf; render(); $('detail')?.scrollIntoView(); return; }
   if (el.dataset.sf) { S.staffF = el.dataset.sf; return render(); }
   if (el.id === 'mkTrip') return makeTrip();
+  if (el.id === 'fxEdit') {
+    const t = S.detail.trip, v = prompt('적용 환율 (원/달러)\n이미 낸 청구는 재제출하거나 [내용 수정]으로 고쳐야 바뀌어요.', t.abroad.fx);
+    if (!v) return;
+    const r = await run(() => api('admin.update_trip', { trip_id: t.id, abroad: { ...t.abroad, fx: String(v).replace(/,/g, '') } }), '환율을 고쳤어요');
+    if (r) { await loadDetail(t.id); render(); } return;
+  }
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
   if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
@@ -374,12 +394,18 @@ $('main').addEventListener('change', async e => {
 
 async function makeTrip() {
   const f = S.form;
+  const ab = f.kind === '국외';
+  if (ab) {
+    f.destination = [f.country.trim(), f.city.trim()].filter(Boolean).join(' ');
+    if (!f.country.trim() || !f.grade || !(Number(String(f.fx).replace(/,/g, '')) > 100)) return toast('국외 출장은 나라·등급·환율을 넣어 주세요.');
+  }
   if (!f.purpose.trim() || !f.destination.trim() || !f.start) return toast('목적·출장지·기간을 넣어 주세요.');
   if (f.match.some(x => x.hits.length > 1 && !x.pick)) return toast('같은 이름인 사람을 골라 주세요.');
   const members = f.match.filter(x => x.pick).map(x => x.pick);
   if (!members.length && !confirm('대상자 없이 출장을 만들까요? 나중에 더할 수 있어요.')) return;
   const miss = f.match.filter(x => !x.hits.length).map(x => x.raw);
-  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, deadline: f.deadline || null, members: members.join('\n') }));
+  const r = await run(() => api('admin.create_trip', { purpose: f.purpose.trim(), destination: f.destination.trim(), start_date: f.start, end_date: f.end || f.start, deadline: f.deadline || null, members: members.join('\n'),
+    abroad: ab ? { country: f.country.trim(), city: f.city.trim(), grade: f.grade, fx: String(f.fx).replace(/,/g, '') } : null }));
   if (!r) return;
   toast(`'${r.trip.name}' 만들었어요 · 대상자 ${r.added}명${miss.length ? ` · 명단에 없는 ${miss.length}명은 빠짐` : ''}`);
   S.form = newForm(); await loadTrips(); await loadDetail(r.trip.id); render();
@@ -454,20 +480,23 @@ async function upTmp(blob) {
 }
 async function editDialog(id, name) {
   const v = await run(() => api('claim', { claim_id: id })); if (!v) return;
-  const c = v.claim, E = { rows: c.rows.map(r => ({ ...r, daily: r.dailyManual ?? '' })), files: c.claim_files.map(f => ({ ...f, del: false })), add: [] };
+  const c = v.claim, ab = c.category === '국외', E = { rows: c.rows.map(r => ({ ...r, daily: ab ? r.daily : r.dailyManual ?? '' })), files: c.claim_files.map(f => ({ ...f, del: false })), add: [] };
   const dlg = $('dlg'); dlg.classList.add('wide');
   const num = (k, i, val, w = 80) => `<input class="in r" data-er="${i}" data-k="${k}" value="${esc(val ?? '')}" inputmode="decimal" style="width:${w}px">`;
   const txt = (k, i, val) => `<input class="in" data-er="${i}" data-k="${k}" value="${esc(val ?? '')}">`;
   const draw = () => {
     dlg.innerHTML = `<h3>${esc(name)} 님 청구 내용 수정</h3>
       <p class="k">고친 뒤 저장하면 금액을 규정대로 다시 계산하고 청구서 PDF를 새로 만들어요. 수정 사유와 바뀐 금액은 처리 기록·직원 화면·PDF에 남아요. 자가용 운임은 거리 × 유류대로 자동 계산돼요. 일비 칸을 비우면 자동이에요.</p>
-      <div class="scroll"><table class="edit"><tr><th>날짜</th><th>출발</th><th>경유</th><th>도착</th><th>교통</th><th class="n">km</th><th class="n">운임</th><th class="n">일비</th><th class="n">끼니</th><th>숙박 지역</th><th class="n">숙박비</th><th class="n">기타</th></tr>
+      ${ab ? `<div class="scroll"><table class="edit"><tr><th>날짜</th><th>내용</th><th class="n">교통비</th><th class="n">일비</th><th class="n">식비</th><th class="n">숙박비</th></tr>
+      ${E.rows.map((r, i) => `<tr><td>${md(r.date)}</td><td>${esc(r.abroadFare ? r.origin : (r.usd ? `일비 $${r.usd.daily} · 식비 $${r.usd.meal} · 숙박 $${r.usd.lodging}` : ''))}</td>
+        <td>${r.abroadFare ? num('fare', i, r.fare) : ''}</td><td>${r.abroadFare ? '' : num('daily', i, r.daily)}</td><td>${r.abroadFare ? '' : num('meal', i, r.meal)}</td><td>${r.abroadFare ? '' : num('lodging', i, r.lodging)}</td></tr>`).join('')}</table></div>
+      <p class="k">국외 청구는 원화 금액을 그대로 고쳐요 (자동 다시 계산 없음).</p>` : `<div class="scroll"><table class="edit"><tr><th>날짜</th><th>출발</th><th>경유</th><th>도착</th><th>교통</th><th class="n">km</th><th class="n">운임</th><th class="n">일비</th><th class="n">끼니</th><th>숙박 지역</th><th class="n">숙박비</th><th class="n">기타</th></tr>
       ${E.rows.map((r, i) => `<tr><td>${md(r.date)}</td><td>${txt('origin', i, r.origin)}</td><td>${txt('waypoint', i, r.waypoint)}</td><td>${txt('destination', i, r.destination)}</td>
         <td><select class="in" data-er="${i}" data-k="transport"><option value="">없음</option>${TRANSPORTS.map(t => `<option value="${t}" ${r.transport === t ? 'selected' : ''}>${T_NAME[t] || t}</option>`).join('')}</select></td>
         <td>${num('km', i, r.km, 70)}</td><td>${r.transport === '자차' ? `<span class="k">자동</span>` : num('fare', i, r.fare)}</td><td>${num('daily', i, r.daily, 70)}</td>
         <td><select class="in" data-er="${i}" data-k="meals">${[0, 1, 2, 3].map(n => `<option ${Number(r.meals) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
         <td><select class="in" data-er="${i}" data-k="lodgingType"><option value="">없음</option>${Object.entries(LODGING_TYPES).map(([k, x]) => `<option value="${k}" ${r.lodgingType === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></td>
-        <td>${num('lodging', i, r.lodging)}</td><td>${num('etc', i, r.etc, 70)}</td></tr>`).join('')}</table></div>
+        <td>${num('lodging', i, r.lodging)}</td><td>${num('etc', i, r.etc, 70)}</td></tr>`).join('')}</table></div>`}
       <h4 style="margin:14px 0 6px">사진 (영수증 ${RULES.MAX_PHOTOS}장까지)</h4>
       <div class="ethumbs">${E.files.map((f, i) => `<div class="et ${f.del ? 'del' : ''}"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}"></a>
           <span class="k">${f.kind === 'route' ? `경로 증빙 · ${(f.row_index ?? 0) + 1}번 구간` : esc(f.name)}</span>
