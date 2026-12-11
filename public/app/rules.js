@@ -262,13 +262,16 @@ export function evidenceCheck(rows, files) {
   const name = r => r.no + '번째 구간(' + r.date.slice(5).replace('-', '/') + ' ' + r.origin + ' → ' + r.destination + ')';
   const road = [];
   rows.forEach((r, i) => {
+    if (isMove(r)) {
+      if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
+      if (r.transport === CAR) {
+        if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
+        if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
+        if (r.road === '국도') road.push(i);
+      }
+    }
+    // 통행료·주차비는 어느 구간이든 영수증
     if (r.etc > 0 && !at(i)) throw new Error(name(r) + ': 통행료·주차비 영수증을 첨부하세요.');
-    if (!isMove(r)) return;
-    if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
-    if (r.transport !== CAR) return;
-    if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
-    if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
-    if (r.road === '국도') road.push(i);
   });
   if (road.length && !road.some(at)) throw new Error('주유 영수증으로 증빙하는 구간이 있으면 출장지나 이동 경로의 주유소 카드전표·현금영수증을 1장 이상 첨부하세요. (여비규정 제9조의5③)');
 }
