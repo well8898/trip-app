@@ -26,6 +26,7 @@ async function api(action, body = {}) {
 const run = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message); return null; } };
 
 const S = { groups: [], grpMatch: [], grpName: '', tab: 'trips', me: null, branches: [], emps: [], trips: [], sel: null, detail: null, form: null, staffQ: '', staffF: '전체', tripF: '진행 중', tripQ: '', peopleF: '전체', imp: null, impText: '' };
+const blocking = fl => (fl || []).filter(x => !String(x).startsWith('참고:'));   // '참고:'는 확인을 막지 않음
 const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판단');
 const STATUS = { 제출: 'b-sub', 보완요청: 'b-bad', 확인완료: 'b-ok', 마감: 'b-ok' };
 
@@ -188,8 +189,8 @@ function detailHtml() {
   const total = people.reduce((a, p) => a + (p.claim?.totals?.total || 0), 0);
   // 자동 검토: 확인 대기 중 표시가 없으면 '바로 확인 가능', 있으면 '확인 필요' (위로)
   const late = p => !!p.claim && lateOf(p.claim, dl), flagsOf = p => [...(p.claim?.flags || []), ...(late(p) ? ['기한 후 제출'] : [])];
-  const clean = people.filter(p => p.claim?.status === '제출' && !flagsOf(p).length);
-  const need = p => p.claim?.status === '제출' && flagsOf(p).length ? 0 : p.claim?.status === '제출' ? 1 : 2;
+  const clean = people.filter(p => p.claim?.status === '제출' && !blocking(flagsOf(p)).length);
+  const need = p => p.claim?.status === '제출' && blocking(flagsOf(p)).length ? 0 : p.claim?.status === '제출' ? 1 : 2;
   const F = S.peopleF, shown = people.filter(p => F === '전체' || (F === '확인 필요' ? need(p) === 0 : F === '확인완료' ? ['확인완료', '마감'].includes(stOf(p)) : stOf(p) === F)).sort((a, b) => need(a) - need(b));
   const hist = cl => (cl.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}${h.byName ? ' (' + esc(h.byName) + ')' : ''}`).join('<br>');
   return `<section class="panel" id="detail" aria-label="제출 현황"><h2>제출 현황 · ${esc(t.name)}</h2>
@@ -214,7 +215,7 @@ function detailHtml() {
         return `<tr><td><b>${esc(p.name)}</b><br><span class="k">${esc(p.emp_no)}${p.activated ? '' : ' · 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
           <td class="n">${cl ? won(cl.totals?.total) + '원' : '-'}</td>
-          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' ? (flagsOf(p).length ? '<br>' + flagsOf(p).map(x => `<span class="badge b-due">${esc(x)}</span>`).join(' ') : ' <span class="badge b-ok">바로 확인 가능</span>') : (lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : '')}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
+          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' ? (blocking(flagsOf(p)).length ? '' : ' <span class="badge b-ok">바로 확인 가능</span>') + (flagsOf(p).length ? '<br>' + flagsOf(p).map(x => `<span class="badge ${String(x).startsWith('참고:') ? 'b-mute' : 'b-due'}">${esc(x)}</span>`).join(' ') : '') : (lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : '')}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
             ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
             <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
           <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
@@ -436,7 +437,7 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.rm) { if (!confirm(`${el.dataset.name} 님을 이 출장 대상자에서 제외할까요?`)) return; await run(() => api('admin.remove_member', { trip_id: d.trip.id, emp_no: el.dataset.rm }), '제외했어요'); return reload(); }
   if (el.id === 'okClean') {
     const dl = d.trip.deadline || addDays(d.trip.end_date, 14);
-    const list = d.people.filter(p => p.claim?.status === '제출' && !(p.claim.flags || []).length && !lateOf(p.claim, dl));
+    const list = d.people.filter(p => p.claim?.status === '제출' && !blocking(p.claim.flags).length && !lateOf(p.claim, dl));
     if (!confirm(`자동 검토에서 걸린 것이 없는 ${list.length}건을 확인완료로 바꿀까요?\n${list.map(p => p.name).join(', ')}`)) return;
     for (const p of list) await run(() => api('admin.set_status', { claim_id: p.claim.id, status: '확인완료' }));
     toast(`${list.length}건 확인완료`); return reload();

@@ -203,6 +203,7 @@ export function computeRows(input, trip, opts) {
       carFare, baseKind, baseFare,
       // 기준 요금을 서버가 자동 조회했는지 (조회 결과 설명)
       baseAuto: !!(car && baseKind && r.baseAuto === true), baseInfo: car && baseKind ? String(r.baseInfo || '').slice(0, 80) : '',
+      baseWhy: car && baseKind && r.baseAuto === true ? String(r.baseWhy || '').slice(0, 80) : '',   // 담당자용: 버스 기준이 된 이유
       meals, meal: meals * RULES.MEAL_PRICE, mealReason: String(r.mealReason || '').trim().slice(0, 100),
       lodging: toWon(r.lodging), lodgingType: LODGING_TYPES[r.lodgingType] ? r.lodgingType : '',
       lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
