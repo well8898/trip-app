@@ -482,7 +482,7 @@ function legScreen(l, i) {
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR && l.road ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요 · 적으면 그 영수증도 올려 주세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
   const carFare = t === CAR ? Math.round(num(l.km) * (S.trip.fuelRate || 307)) : 0;
-  const cmp = (kind, fare) => num(l.km) > 0 && kind ? `<div class="note">자가용 실비 <b>${won(carFare)}</b>${kind !== '없음' && fare > 0 ? ` · ${kind} 기준 <b>${won(fare)}</b>` : ''}<br>${kind === '없음' ? '대중교통이 없어 사유 1번을 고르면 실비가 지급돼요.' : '특별한 사유가 없으면 둘 중 적은 금액이 지급돼요.'}</div>` : '';
+  const cmp = (kind, fare) => num(l.km) > 0 && kind ? `<div class="note">자가용 실비 <b>${won(carFare)}</b>${kind !== '없음' && fare > 0 ? ` · ${kind} 기준 <b>${won(fare)}</b>` : ''}<br>${kind === '없음' ? '사유 1번(대중교통 없음)이나 2번(경로가 매우 복잡)을 고르고 담당자가 인정하면 실비가 지급돼요.' : '특별한 사유가 없으면 둘 중 적은 금액이 지급돼요.'}</div>` : '';
   const baseHead = '<span>같은 구간을 대중교통으로 가면? — 철도운임이 원칙, 철도가 없으면 버스운임 (여비규정 별표1 비고4)</span>';
   const baseBox = t !== CAR ? '' : l.baseLoading ? `<div class="field">${baseHead}<div class="note">같은 구간 KTX·버스 요금을 찾는 중…</div></div>`
     : l.baseAuto ? `<div class="field">${baseHead}
@@ -491,7 +491,7 @@ function legScreen(l, i) {
       <div class="note ok">자동으로 찾아서 요금 입력이나 캡처가 필요 없어요.</div>${cmp(l.baseKind, num(l.baseFare))}</div>`
     : `<div class="field">${baseHead}
       ${l.baseKey ? '<div class="note">같은 구간 요금을 자동으로 찾지 못했어요. 직접 골라서 넣어 주세요.</div>' : ''}
-      ${ch('bk:' + i, [['KTX', '열차', '가장 가까운 역 사이에 열차가 있을 때 (KTX가 다니면 KTX 일반실)'], ['버스', '고속·시외버스', '가까운 역 사이에 열차가 없을 때'], ['없음', '대중교통 없음', '버스도 없는 산간오지 등 (사유 1번만)']], '', l.baseKind)}
+      ${ch('bk:' + i, [['KTX', '열차', '가장 가까운 역 사이에 열차가 있을 때 (KTX가 다니면 KTX 일반실)'], ['버스', '고속·시외버스', '가까운 역 사이에 열차가 없을 때'], ['없음', '대중교통 없음·경로 복잡', '대중교통이 없거나 경로가 매우 복잡해 사실상 이용할 수 없을 때 (사유 1번·2번)']], '', l.baseKind)}
       ${l.baseKind && l.baseKind !== '없음' ? `<label class="field"><span>같은 구간 ${l.baseKind === 'KTX' ? '열차(KTX가 다니면 KTX 일반실)' : '버스'} 요금 (원, 편도·어른)</span><input class="in r" data-lbase="${i}" inputmode="numeric" placeholder="예: 23,700" value="${esc(l.baseFare)}"></label>
       <div class="field"><span>${l.baseKind === 'KTX' ? '코레일톡' : '버스 예매 앱'}에서 같은 날 같은 구간을 검색한 화면 캡처</span>
       ${l.baseProof ? thumbs([l.baseProof], 'base' + i) : photoBtn('요금 화면 올리기', `data-base="${i}"`, false, false)}</div>` : ''}

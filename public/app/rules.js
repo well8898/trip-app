@@ -61,7 +61,7 @@ export const ROAD_LABEL = { 고속도로: '하이패스·통행영수증', 국�
 //  사유 없음 → 같은 구간 KTX(또는 버스) 요금과 자가용 실비 중 적은 금액
 //  사유 1~5 → 담당자가 인정하면 자가용 실비, 인정하지 않으면 철도·버스 요금
 export const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
-export const BASE_KINDS = ['KTX', '버스', '없음'];      // 같은 구간 기준 교통 (없음 = 대중교통 없음, 사유 1번만)
+export const BASE_KINDS = ['KTX', '버스', '없음'];      // 같은 구간 기준 교통 (없음 = 대중교통 없음·경로가 매우 복잡, 사유 1번·2번만)
 export const FARE_REASONS = [
   '대중교통 이용', '도보', CAR_RAIL,
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
@@ -279,11 +279,11 @@ export function carReasonCheck(rows, reason, detail) {
   reason = String(reason || '');
   if (reason !== CAR_RAIL && !/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유를 고르세요. 특별한 사유가 없으면 「' + CAR_RAIL + '」을 고르세요.');
   if (reason === CAR_RAIL) {
-    if (cars.some(r => r.baseKind === '없음')) throw new Error('대중교통이 없는 구간이 있으면 사유 1번(대중교통수단이 없음)을 고르세요.');
+    if (cars.some(r => r.baseKind === '없음')) throw new Error('대중교통 없음·경로가 매우 복잡한 구간이 있으면 사유 1번이나 2번을 고르세요.');
     return;
   }
   if (String(detail || '').trim().length < 5) throw new Error('자가용 이용 사유를 구체적으로 적어 주세요. (담당자가 보고 실비 지급 여부를 판단해요)');
-  if (cars.some(r => r.baseKind === '없음') && !reason.startsWith('1.')) throw new Error('대중교통이 없는 구간이 있으면 사유 1번을 고르세요.');
+  if (cars.some(r => r.baseKind === '없음') && !/^[12]\./.test(reason)) throw new Error('대중교통 없음·경로가 매우 복잡한 구간이 있으면 사유 1번이나 2번을 고르세요.');
   if (reason.startsWith('4.')) {
     const car = cars.reduce((a, r) => a + r.carFare, 0), base = cars.reduce((a, r) => a + (r.baseKind === '없음' ? r.carFare : r.baseFare), 0);
     if (car > base) throw new Error('자가용 실비(' + car.toLocaleString('ko-KR') + '원)가 철도·버스 요금(' + base.toLocaleString('ko-KR') + '원)보다 많아 4번 사유를 고를 수 없어요.');
