@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140750';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140750';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140753';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140753';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -251,7 +251,6 @@ function detailHtml() {
         <details class="menu"><summary class="btn line" role="button">더보기</summary><div class="pop">
           ${c.미제출 && !t.closed ? `<button type="button" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
           <button type="button" id="bulk">입금 목록 엑셀 (확인완료 ${c.확인완료 || 0}명)</button>
-          <button type="button" id="xlsx">청구 내역 엑셀 (항목별)</button>
           ${n - c.미제출 ? '<button type="button" id="zip">PDF 모두 받기</button>' : ''}
           <hr>
           ${t.closed ? '' : '<button type="button" id="addMem">대상자 추가</button><button type="button" id="editTrip">마감일 변경</button>'}
@@ -563,7 +562,6 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.notify) { const p = d.people.find(x => x.emp_no === el.dataset.notify); return msgDialog('보완요청 알림 문구', fixMsg(p)); }
   if (el.dataset.rm) { if (!confirm(`${el.dataset.name} 님을 이 출장 대상자에서 제외할까요?`)) return; await run(() => api('admin.remove_member', { trip_id: d.trip.id, emp_no: el.dataset.rm }), '제외했어요'); return reload(); }
   if (el.id === 'remind') return msgDialog('미제출자 알림 문구', remindMsg());
-  if (el.id === 'xlsx') return downloadXlsx();
   if (el.id === 'bulk') return tripBulk();
   if (el.id === 'payBulk') return bulkXls(S.pay.filter(c => !c.paid_on && S.paySel.has(c.id)).map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: c.trips?.purpose || c.trips?.name })), `입금목록_${today()}.xls`);
   // 지급
@@ -1106,21 +1104,7 @@ async function tripBulk() {
   if (data.length > unpaid.length && !confirm(`이미 지급한 ${data.length - unpaid.length}명은 빼고 만들어요.`)) return;
   return bulkXls(unpaid.map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: t.purpose })), `${t.name}_입금목록.xls`);
 }
-// 입금 목록 엑셀 · PDF 모두 받기
-async function downloadXlsx() {
-  const t = S.detail.trip;
-  const { data, error } = await sb.from('claims').select('emp_no,status,branch,bank,account,holder,totals,employees(name)').eq('trip_id', t.id);
-  if (error) return toast(error.message);
-  const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
-  const rows = data.sort((a, b) => String(a.branch).localeCompare(String(b.branch))).map(c => ({ 사번: c.emp_no, 성명: c.employees?.name, 소속: c.branch, 상태: c.status === '제출' ? '확인 대기' : c.status,
-    은행: c.bank, 계좌번호: c.account, 예금주: c.holder, 운임: c.totals.fare, 일비: c.totals.daily, 숙박비: c.totals.lodging, 식비: c.totals.meal, 기타: c.totals.etc, 합계: c.totals.total }));
-  const sum = k => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-  rows.push({ 사번: '', 성명: '합계', 소속: rows.length + '명', 상태: '', 은행: '', 계좌번호: '', 예금주: '', 운임: sum('운임'), 일비: sum('일비'), 숙박비: sum('숙박비'), 식비: sum('식비'), 기타: sum('기타'), 합계: sum('합계') });
-  const ws = X.utils.json_to_sheet(rows);
-  ws['!cols'] = [10, 8, 12, 9, 8, 18, 8, 9, 9, 9, 9, 8, 11].map(w => ({ wch: w }));
-  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '입금목록');
-  X.writeFile(wb, `${t.name}_청구내역.xlsx`.replace(/[\\/:*?"<>|]/g, '_'));
-}
+// PDF 모두 받기
 async function downloadZip() {
   const t = S.detail.trip;
   toast('PDF를 모으는 중…');
