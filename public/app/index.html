@@ -50,6 +50,12 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);min-height
 .btn:disabled{opacity:.35;cursor:default}
 .btn.ghost{background:var(--paper);color:var(--ink);font-weight:500}
 .btn.line{background:var(--paper);color:var(--navy);border:0}
+.firstcard{font:inherit;text-align:left;cursor:pointer;position:relative;display:grid;gap:4px;width:100%;padding:16px 44px 16px 18px;border-radius:20px;border:2px solid #f59e0b;background:#fff7e6;color:#7a4a00}
+.firstcard .fc-t{font-size:18px;font-weight:700}.firstcard .fc-t b{color:#b45309}
+.firstcard .fc-s{font-size:14px;line-height:1.5;color:#8a5a12}
+.firstcard .fc-go{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:30px;font-weight:700;color:#d97706}
+.firstcard:focus-visible{outline:3px solid #f59e0b;outline-offset:3px}
+@media (prefers-color-scheme:dark){.firstcard{background:#3a2a0a;color:#fde7b0;border-color:#f59e0b}.firstcard .fc-t b{color:#fbbf24}.firstcard .fc-s{color:#f5d38a}}
 .btn.sm{font-size:15px;padding:9px 12px;width:auto;display:inline-block}
 .hint{font-size:13.5px;color:var(--muted);text-align:center}
 .hint.bad{color:var(--bad)}
@@ -182,6 +188,6 @@ table.mini td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:n
   <div class="foot" id="foot" hidden><div class="info" id="info" hidden></div><button type="button" class="btn" id="next">다음</button><div class="hint" id="hint" role="status"></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=202612140753"></script>
+<script type="module" src="app.js?v=202612140754"></script>
 </body>
 </html>
