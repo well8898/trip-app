@@ -62,7 +62,11 @@ table{width:100%;border-collapse:collapse;font-size:14.5px}
 th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:middle}
 th{color:var(--muted);font-weight:500;white-space:nowrap}
 td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qtrips{display:grid;gap:6px;margin:10px 0}
+.hscroll{display:flex;gap:8px;overflow-x:auto;white-space:nowrap;padding-bottom:6px;cursor:grab;scrollbar-width:thin;user-select:none}
+.hscroll.drag{cursor:grabbing}.hscroll .chipb{flex:none}
 .trow{cursor:pointer}
+td.tck{width:36px;cursor:default}td.tck input,#tAll{width:18px;height:18px;accent-color:var(--navy);cursor:pointer}
 .trow:hover td{background:var(--soft)}
 .trow.sel td{background:var(--pick)}
 .prog{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;display:flex}
@@ -169,10 +173,10 @@ table.legs tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--navy)}
 </head>
 <body>
 <header><div class="hin"><h1>출장 여비 · 담당자</h1><span id="who"></span><a href="../app/">직원 앱</a><button type="button" class="lk" id="logout">로그아웃</button></div>
-  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="review" aria-pressed="false">검토</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="pay" aria-pressed="false">지급</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
+  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="detail" aria-pressed="false">출장 상세</button><button type="button" data-tab="review" aria-pressed="false">검토</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="pay" aria-pressed="false">지급</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
 <main id="main"><div class="center">불러오는 중…</div></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="admin.js?v=202612140647"></script>
+<script type="module" src="admin.js?v=202612140711"></script>
 </body>
 </html>

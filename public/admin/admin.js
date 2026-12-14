@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140647';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140647';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140711';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140711';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -184,8 +184,7 @@ function tripsTab() {
     ${name ? `<div class="note ok">출장명: <b>${esc(name)}</b> (같은 이름이 있으면 뒤에 번호)</div>` : ''}
     <button type="button" class="btn" id="mkTrip">출장 만들기</button>
   </section>
-  ${tripsList()}</div>
-  ${S.detail ? detailHtml() : ''}`;
+  ${tripsList()}</div>`;
 }
 // 국외 출장: 나라·도시·등급(별표3, 일반직 이하)·적용 환율
 function abroadFields(f) {
@@ -200,15 +199,18 @@ function abroadFields(f) {
 }
 function tripsList() {
   const q = S.tripQ.trim();
-  const list = S.trips.filter(t => (S.tripF === '전체' || (S.tripF === '진행 중' ? !t.closed : t.closed)) && (!q || t.name.includes(q) || t.destination.includes(q)));
+  const list = S.trips.filter(t => (S.tripF === '전체' || (S.tripF === '진행 중' ? !t.closed && !t.allPaid : S.tripF === '지급완료' ? t.allPaid : t.closed)) && (!q || t.name.includes(q) || t.destination.includes(q)));
   return `<section class="panel" aria-label="출장 목록"><h2>출장 목록</h2>
-    <div class="acts">${['진행 중', '마감', '전체'].map(x => `<button type="button" class="chipb" data-tripf="${x}" aria-pressed="${S.tripF === x}">${x}</button>`).join('')}
+    <div class="acts">${['진행 중', '지급완료', '마감', '전체'].map(x => `<button type="button" class="chipb" data-tripf="${x}" aria-pressed="${S.tripF === x}">${x}</button>`).join('')}
       <input class="in" id="tripQ" placeholder="출장명·출장지로 찾기" value="${esc(S.tripQ)}" style="flex:1;min-width:140px"></div>
-    <div class="scroll"><table><tr><th>출장</th><th>기간</th><th class="n">대상</th><th>제출 현황</th></tr>
+    ${(() => { const pk = (S.tpick || []).filter(id => S.trips.some(t => t.id === id)); return `<div class="acts"><span class="k">${pk.length ? `${pk.length}개 선택` : '체크해서 고르세요'}</span>
+      <button type="button" class="btn line sm" id="tEdit" ${pk.length === 1 ? '' : 'disabled'}>수정</button>
+      <button type="button" class="btn line sm" style="color:var(--bad);border-color:var(--bad)" id="tDel" ${pk.length ? '' : 'disabled'}>삭제${pk.length ? ` (${pk.length})` : ''}</button></div>`; })()}
+    <div class="scroll"><table><tr><th style="width:36px"><input type="checkbox" id="tAll" aria-label="모두 선택" ${list.length && list.every(t => (S.tpick || []).includes(t.id)) ? 'checked' : ''}></th><th>출장</th><th>기간</th><th class="n">대상</th><th>제출 현황</th></tr>
       ${list.map(t => { const c = t.counts || {}; const sub = Object.values(c).reduce((a, b) => a + b, 0);
-        return `<tr class="trow ${S.sel === t.id ? 'sel' : ''}" data-trip="${t.id}" tabindex="0"><td><b>${esc(t.purpose)}</b><br><span class="k">${esc(t.destination)}${t.closed ? ' · 마감' : ' · 마감일 ' + md(t.deadline || addDays(t.end_date, 14))}</span></td>
+        return `<tr class="trow ${S.sel === t.id ? 'sel' : ''}" data-trip="${t.id}" tabindex="0"><td class="tck"><input type="checkbox" data-tpick="${t.id}" aria-label="${esc(t.name)} 선택" ${(S.tpick || []).includes(t.id) ? 'checked' : ''}></td><td><b>${esc(t.purpose)}</b><br><span class="k">${esc(t.destination)}${t.closed ? ' · 마감' : ' · 마감일 ' + md(t.deadline || addDays(t.end_date, 14))}</span></td>
           <td>${md(t.start_date)}${t.end_date !== t.start_date ? '~' + md(t.end_date) : ''}</td><td class="n">${t.members}</td>
-          <td>${sub}/${t.members} 제출${c['보완요청'] ? ` <span class="badge b-bad">보완 ${c['보완요청']}</span>` : ''}${c['제출'] ? ` <span class="badge b-sub">확인 대기 ${c['제출']}</span>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="4" class="k">${S.trips.length ? '조건에 맞는 출장이 없어요.' : '아직 출장이 없어요.'}</td></tr>`}
+          <td>${sub}/${t.members} 제출${c['보완요청'] ? ` <span class="badge b-bad">보완 ${c['보완요청']}</span>` : ''}${c['제출'] ? ` <span class="badge b-sub">확인 대기 ${c['제출']}</span>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="5" class="k">${S.trips.length ? '조건에 맞는 출장이 없어요.' : '아직 출장이 없어요.'}</td></tr>`}
     </table></div>
   </section>`;
 }
@@ -219,6 +221,11 @@ const T_ORDER = ['자차', '조합차량', 'KTX', '버스', '동승', '도보'];
 const transOf = cl => T_ORDER.filter(t => (cl?.rows || []).some(r => r.transport === t && isMove(r)));
 const curT = () => S.tab === 'review' ? (S.qT || '전체') : S.peopleT;
 const tChip = t => `<span class="tt${t === '자차' ? ' car' : ''}">${esc(T_NAME[t] || t)}</span>`;
+function detailTab() {
+  const pick = `<div class="acts"><button type="button" class="btn line sm" id="toList">← 출장 목록</button>
+    <select class="in" id="detailSel" style="flex:1;min-width:200px;max-width:520px"><option value="">출장 고르기</option>${S.trips.map(t => `<option value="${t.id}" ${S.sel === t.id ? 'selected' : ''}>${esc(t.name)}${t.closed ? ' · 마감' : t.allPaid ? ' · 지급완료' : ''}</option>`).join('')}</select></div>`;
+  return pick + (S.detail ? detailHtml() : '<section class="panel"><p class="k">출장 목록에서 출장을 누르거나 위에서 골라 주세요.</p></section>');
+}
 function detailHtml() {
   const { trip: t, people } = S.detail;
   const n = people.length, stOf = p => p.claim?.status || '미제출', st = k => people.filter(p => stOf(p) === k).length;
@@ -411,7 +418,7 @@ function settingsTab() {
 // ══ 그리기 · 불러오기 ══
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === S.tab));
-  $('main').innerHTML = S.tab === 'trips' ? tripsTab() : S.tab === 'review' ? reviewTab() : S.tab === 'staff' ? staffTab() : S.tab === 'pay' ? payTab() : settingsTab();
+  $('main').innerHTML = S.tab === 'trips' ? tripsTab() : S.tab === 'detail' ? detailTab() : S.tab === 'review' ? reviewTab() : S.tab === 'staff' ? staffTab() : S.tab === 'pay' ? payTab() : settingsTab();
 }
 async function loadEmps() { S.emps = (await api('admin.employees')).employees; }
 async function loadTrips() { S.trips = (await api('admin.trips')).trips; }
@@ -430,13 +437,13 @@ function qShown() {
 function reviewTab() {
   if (!S.queue) return '<section class="panel"><h2>검토</h2><p class="k">불러오는 중…</p></section>';
   const Q = S.queue, TR = S.qTrip || '전체', TF = S.qT || '전체', list = qShown();
-  const trips = [...new Map(Q.map(c => [c.trip_id, c.trip])).entries()].sort((a, b) => String(b[1].start_date).localeCompare(String(a[1].start_date)));
+  const trips = [...new Map(Q.map(c => [c.trip_id, c.trip])).entries()].sort((a, b) => String(a[1].start_date).localeCompare(String(b[1].start_date)));
   const base = Q.filter(c => TR === '전체' || c.trip_id === TR);
   const tN = t => base.filter(c => transOf(c).includes(t)).length;
   const quick = list.filter(c => !blocking(c.flags).length && !c.late);
   return `<section class="panel"><h2>검토 · 확인 대기 ${Q.length}건</h2>
     <p class="k" style="margin:0">모든 출장의 확인 대기 청구를 모았어요. 담당자 모두가 함께 검토해요.</p>
-    <div class="acts"><span class="k">출장</span><button type="button" class="chipb" data-qtrip="전체" aria-pressed="${TR === '전체'}">전체 ${Q.length}</button>${trips.map(([id, t]) => `<button type="button" class="chipb" data-qtrip="${esc(id)}" aria-pressed="${TR === id}">${esc(t.name)} ${Q.filter(c => c.trip_id === id).length}</button>`).join('')}</div>
+    <div class="qtrips"><span class="k">출장 (날짜순 · 옆으로 밀어서 찾기)</span><div class="hscroll" id="qTrips"><button type="button" class="chipb" data-qtrip="전체" aria-pressed="${TR === '전체'}">전체 ${Q.length}</button>${trips.map(([id, t]) => `<button type="button" class="chipb" data-qtrip="${esc(id)}" aria-pressed="${TR === id}">${esc(t.name)} ${Q.filter(c => c.trip_id === id).length}</button>`).join('')}</div></div>
     <div class="acts"><span class="k">교통</span>${['전체', ...T_ORDER.filter(tN)].map(x => `<button type="button" class="chipb" data-qt="${x}" aria-pressed="${TF === x}">${x === '전체' ? '전체' : esc(T_NAME[x] || x)} ${x === '전체' ? base.length : tN(x)}</button>`).join('')}</div>
     <div class="acts">${list.length ? `<button type="button" class="btn sm" id="qStart">${TF === '전체' ? '' : esc(T_NAME[TF] || TF) + ' '}${list.length}건 검토 시작</button>` : ''}
       ${quick.length ? `<button type="button" class="btn line sm" id="qQuick">사진으로 빠르게 확인 (${quick.length}건)</button>` : ''}</div>
@@ -475,7 +482,24 @@ $('tabs').onclick = async e => {
 };
 $('logout').onclick = async () => { await sb.auth.signOut(); location.href = '../app/'; };
 $('main').addEventListener('click', async e => {
+  // 출장 목록 체크박스 (줄을 눌러 여는 것과 따로)
+  if (e.target.closest('td.tck') && !e.target.matches('input')) { e.target.closest('td.tck').querySelector('input').click(); return; }
+  if (e.target.matches('input[data-tpick], #tAll')) {
+    const set = new Set(S.tpick || []);
+    if (e.target.id === 'tAll') [...document.querySelectorAll('input[data-tpick]')].forEach(x => (e.target.checked ? set.add(x.dataset.tpick) : set.delete(x.dataset.tpick)));
+    else e.target.checked ? set.add(e.target.dataset.tpick) : set.delete(e.target.dataset.tpick);
+    S.tpick = [...set]; return render();
+  }
   const el = e.target.closest('button, [data-trip]'); if (!el) return;
+  if (el.id === 'tEdit') return tripEditDialog(S.trips.find(t => t.id === S.tpick[0]));
+  if (el.id === 'tDel') {
+    const ts = S.trips.filter(t => S.tpick.includes(t.id)), k = ts.reduce((a, t) => a + Object.values(t.counts || {}).reduce((x, y) => x + y, 0), 0);
+    if (!confirm(`출장 ${ts.length}개를 삭제할까요?\n${ts.map(t => '· ' + t.name).slice(0, 10).join('\n')}${ts.length > 10 ? `\n… 외 ${ts.length - 10}개` : ''}${k ? `\n\n제출된 청구 ${k}건과 첨부파일·PDF까지 모두 지워지고 되돌릴 수 없어요.` : ''}`)) return;
+    if (k && prompt(`정말 지우려면 '삭제'라고 입력하세요. (청구 ${k}건)`) !== '삭제') return toast('삭제를 취소했어요');
+    let n = 0; for (const t of ts) if (await run(() => api('admin.delete_trip', { trip_id: t.id, withClaims: true }))) n++;
+    if (ts.some(t => t.id === S.sel)) { S.sel = null; S.detail = null; }
+    S.tpick = []; toast(`출장 ${n}개를 삭제했어요`); return reload();
+  }
   const f = S.form, d = S.detail;
   if (el.id === 'grpSave') {
     const ids = S.grpMatch.filter(x => x.pick).map(x => x.pick);
@@ -490,21 +514,22 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.gedit) { const g = S.groups.find(x => x.id === el.dataset.gedit); S.grpName = g.name; S.grpMatch = []; render(); groupLoad('grp', g.id); $('grpName')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (el.dataset.gdel) { const g = S.groups.find(x => x.id === el.dataset.gdel); if (!confirm(`'${g.name}' 묶음을 지울까요? 이미 만든 출장의 대상자는 그대로예요.`)) return;
     if (await run(() => api('admin.delete_group', { id: g.id }), '지웠어요')) { await loadGroups(); render(); } return; }
-  if (el.dataset.trip) { S.peopleF = '전체'; S.peopleT = '전체'; await run(() => loadDetail(el.dataset.trip)); render(); $('detail')?.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (el.dataset.trip) { S.peopleF = '전체'; S.peopleT = '전체'; S.tab = 'detail'; await run(() => loadDetail(el.dataset.trip)); render(); scrollTo(0, 0); return; }
+  if (el.id === 'toList') { S.tab = 'trips'; render(); return; }
   if (el.dataset.tripf) { S.tripF = el.dataset.tripf; return render(); }
-  if (el.dataset.pf) { S.peopleF = el.dataset.pf; render(); $('detail')?.scrollIntoView(); return; }
+  if (el.dataset.pf) { S.peopleF = el.dataset.pf; render(); return; }
   if (el.dataset.adm) {
     const on = !!el.dataset.on;
     if (!confirm(on ? `${el.dataset.name} 님을 담당자로 지정할까요? 담당자 화면을 쓰고 모든 청구를 볼 수 있어요.` : `${el.dataset.name} 님의 담당자 권한을 해제할까요? 맡은 출장은 '담당자 없음'이 돼요.`)) return;
     if (await run(() => api('admin.set_admin', { emp_no: el.dataset.adm, on }), on ? '담당자로 지정했어요' : '담당자 권한을 해제했어요')) { await run(loadEmps); render(); }
     return;
   }
-  if (el.dataset.qtrip) { S.qTrip = el.dataset.qtrip; return render(); }
+  if (el.dataset.qtrip) { if (S.qDragged) return; S.qTrip = el.dataset.qtrip; const x = $('qTrips')?.scrollLeft || 0; render(); if ($('qTrips')) $('qTrips').scrollLeft = x; return; }
   if (el.dataset.qt) { S.qT = el.dataset.qt; return render(); }
   if (el.dataset.qrv) { RV.queue = qShown().map(c => c.id); RV.quick = null; return rvLoad(el.dataset.qrv); }
   if (el.id === 'qStart') { const q = qShown(); if (!q.length) return; RV.queue = q.map(c => c.id); RV.quick = null; return rvLoad(q[0].id); }
   if (el.id === 'qQuick') { const ids = qShown().filter(c => !blocking(c.flags).length && !c.late).map(c => c.id); return quickOf(ids); }
-  if (el.dataset.pt) { S.peopleT = el.dataset.pt; render(); $('detail')?.scrollIntoView(); return; }
+  if (el.dataset.pt) { S.peopleT = el.dataset.pt; render(); return; }
   if (el.dataset.sf) { S.staffF = el.dataset.sf; return render(); }
   if (el.id === 'mkTrip') return makeTrip();
   if (el.id === 'fxEdit') {
@@ -551,7 +576,7 @@ $('main').addEventListener('click', async e => {
     const k = d.people.filter(p => p.claim).length;
     if (!confirm(k ? `'${d.trip.name}' 출장을 삭제할까요?\n제출된 청구 ${k}건과 첨부파일·PDF까지 모두 지워지고 되돌릴 수 없어요.` : `'${d.trip.name}' 출장을 삭제할까요?`)) return;
     if (k && prompt(`정말 지우려면 '삭제'라고 입력하세요. (청구 ${k}건)`) !== '삭제') return toast('삭제를 취소했어요');
-    if (await run(() => api('admin.delete_trip', { trip_id: d.trip.id, withClaims: k > 0 }), '삭제했어요')) { S.sel = null; S.detail = null; } return reload(); }
+    if (await run(() => api('admin.delete_trip', { trip_id: d.trip.id, withClaims: k > 0 }), '삭제했어요')) { S.sel = null; S.detail = null; S.tab = 'trips'; } return reload(); }
   // 직원
   if (el.id === 'impPrev') return previewImport();
   if (el.id === 'impSave') return saveImport();
@@ -582,6 +607,7 @@ $('main').addEventListener('input', e => {
   if (t.id?.startsWith('f_') && t.type !== 'checkbox') { f[t.id.slice(2)] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
+  if (e.target.id === 'detailSel') { if (!e.target.value) return; S.peopleF = '전체'; S.peopleT = '전체'; await run(() => loadDetail(e.target.value)); return render(); }
   const t = e.target, f = S.form;
   if (t.id === 'payYear') { S.payYear = Number(t.value); S.pay = null; render(); await run(loadPay); return render(); }
   if (t.id === 'payOn') { S.payOn = t.value; return; }
@@ -625,7 +651,7 @@ async function makeTrip() {
     abroad: ab ? { country: f.country.trim(), city: f.city.trim(), grade: f.grade, fx: String(f.fx).replace(/,/g, '') } : null, rally: !ab && !!f.rally }));
   if (!r) return;
   toast(`'${r.trip.name}' 만들었어요 · 대상자 ${r.added}명${miss.length ? ` · 명단에 없는 ${miss.length}명은 빠짐` : ''}`);
-  S.form = newForm(); await loadTrips(); await loadDetail(r.trip.id); render();
+  S.form = newForm(); await loadTrips(); await loadDetail(r.trip.id); S.tab = 'detail'; render(); scrollTo(0, 0);
 }
 function addMembersDialog() {
   const dlg = $('dlg'); S.dlgMatch = [];
@@ -638,6 +664,24 @@ function addMembersDialog() {
     const ids = S.dlgMatch.filter(x => x.pick).map(x => x.pick); if (!ids.length) return toast('추가할 사람이 없어요.');
     const r = await run(() => api('admin.add_members', { trip_id: S.detail.trip.id, members: ids.join('\n') }));
     if (r) { toast(`${r.added}명 추가했어요`); dlg.close(); reload(); }
+  };
+}
+function tripEditDialog(t) {
+  if (!t) return;
+  const dlg = $('dlg'), has = Object.values(t.counts || {}).reduce((a, b) => a + b, 0) > 0;
+  dlg.innerHTML = `<h3>출장 수정</h3>
+    <label class="field"><span>출장 목적</span><input class="in" id="eP" maxlength="100" value="${esc(t.purpose)}"></label>
+    <label class="field"><span>출장지</span><input class="in" id="eD" maxlength="60" value="${esc(t.destination)}"></label>
+    <div class="row2"><label class="field"><span>시작일</span><input class="in" type="date" id="eS" value="${esc(t.start_date)}" ${has ? 'disabled' : ''}></label>
+      <label class="field"><span>종료일</span><input class="in" type="date" id="eE" value="${esc(t.end_date)}" ${has ? 'disabled' : ''}></label></div>
+    ${has ? '<p class="k" style="margin:0">청구가 들어온 출장은 기간을 바꿀 수 없어요.</p>' : ''}
+    <label class="field"><span>청구 마감일</span><input class="in" type="date" id="eL" value="${esc(t.deadline || '')}"></label>
+    <div class="acts" style="margin-top:12px"><button type="button" class="btn" id="dlgGo">저장</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
+  dlg.showModal(); $('dlgX').onclick = () => dlg.close();
+  $('dlgGo').onclick = async () => {
+    const b = { trip_id: t.id, purpose: $('eP').value, destination: $('eD').value, deadline: $('eL').value };
+    if (!has) Object.assign(b, { start_date: $('eS').value, end_date: $('eE').value || $('eS').value });
+    if (await run(() => api('admin.update_trip', b), '저장했어요')) { dlg.close(); S.tpick = []; if (S.sel === t.id) await run(() => loadDetail(t.id)); reload(); }
   };
 }
 function deadlineDialog() {
@@ -1107,3 +1151,13 @@ async function start(err) {
   } catch (e) { $('main').innerHTML = `<div class="panel center"><div class="note bad">${esc(e.message)}</div><button type="button" class="btn" onclick="location.reload()">다시 시도</button></div>`; }
 }
 start();
+
+// 검토 탭 출장 줄: 마우스로 끌어서 옆으로 넘기기 (휴대폰은 손가락으로 밀기)
+document.addEventListener('pointerdown', e => {
+  const box = e.target.closest('#qTrips'); if (!box || e.pointerType !== 'mouse') return;
+  const x0 = e.clientX, s0 = box.scrollLeft; S.qDragged = false;
+  const move = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 5) { S.qDragged = true; box.classList.add('drag'); } box.scrollLeft = s0 - dx; };
+  const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); box.classList.remove('drag'); setTimeout(() => { S.qDragged = false; }, 0); };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+});
+document.addEventListener('wheel', e => { const box = e.target.closest('#qTrips'); if (box && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { box.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
