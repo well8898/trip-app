@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140821';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140821';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140822';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140822';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -433,7 +433,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === S.tab));
   $('main').innerHTML = S.tab === 'trips' ? tripsTab() : S.tab === 'detail' ? detailTab() : S.tab === 'review' ? reviewTab() : S.tab === 'staff' ? staffTab() : S.tab === 'pay' ? payTab() : settingsTab();
 }
-async function loadEmps() { S.emps = (await api('admin.employees')).employees; }
+async function loadEmps() { S.emps = (await api('admin.employees')).employees.filter(e => !/^T9\d{3}$/.test(e.emp_no)); }   // 자동 시험용 계정(T9xxx)은 명단에서 숨김
 async function loadTrips() { S.trips = (await api('admin.trips')).trips; }
 async function loadGroups() { S.groups = (await api('admin.groups')).groups || []; }
 async function loadDetail(id) { S.sel = id; S.detail = await api('admin.trip', { trip_id: id }); }
