@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140711';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140711';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140720';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140720';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -167,7 +167,7 @@ function tripsTab() {
   const dl = days(f.start, f.end);
   const purposes = [...new Set(S.trips.map(t => t.purpose))];
   const name = f.purpose && f.start ? `${f.purpose}(${md(f.start).replace(/\(.\)/, '').replace('/', '.')}${f.end && f.end !== f.start ? '~' + md(f.end).replace(/\(.\)/, '').replace('/', '.') : ''})` : '';
-  return `<div class="grid">
+  return `<div class="grid wide">${tripsList()}
   <section class="panel" aria-label="출장 만들기"><h2>출장 만들기</h2>
     <div class="acts"><select class="in" id="copySel" style="flex:1"><option value="">지난 출장 복사 (목적·출장지·대상자)</option>${S.trips.slice(0, 40).map(t => `<option value="${t.id}" ${f.copyFrom === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     <label class="field"><span>출장 목적</span><input class="in" id="f_purpose" list="purposes" value="${esc(f.purpose)}" placeholder="예: 임단협 교섭 역량강화 워크숍"></label>
@@ -183,8 +183,7 @@ function tripsTab() {
       ${pickerHtml('form', f.match)}</div>
     ${name ? `<div class="note ok">출장명: <b>${esc(name)}</b> (같은 이름이 있으면 뒤에 번호)</div>` : ''}
     <button type="button" class="btn" id="mkTrip">출장 만들기</button>
-  </section>
-  ${tripsList()}</div>`;
+  </section></div>`;
 }
 // 국외 출장: 나라·도시·등급(별표3, 일반직 이하)·적용 환율
 function abroadFields(f) {
@@ -203,9 +202,9 @@ function tripsList() {
   return `<section class="panel" aria-label="출장 목록"><h2>출장 목록</h2>
     <div class="acts">${['진행 중', '지급완료', '마감', '전체'].map(x => `<button type="button" class="chipb" data-tripf="${x}" aria-pressed="${S.tripF === x}">${x}</button>`).join('')}
       <input class="in" id="tripQ" placeholder="출장명·출장지로 찾기" value="${esc(S.tripQ)}" style="flex:1;min-width:140px"></div>
-    ${(() => { const pk = (S.tpick || []).filter(id => S.trips.some(t => t.id === id)); return `<div class="acts"><span class="k">${pk.length ? `${pk.length}개 선택` : '체크해서 고르세요'}</span>
+    ${(() => { const pk = (S.tpick || []).filter(id => S.trips.some(t => t.id === id)); return `<div class="acts"><span class="k" style="margin-right:auto">${pk.length ? `${pk.length}개 선택` : '체크해서 수정·삭제할 출장을 고르세요'}</span>
       <button type="button" class="btn line sm" id="tEdit" ${pk.length === 1 ? '' : 'disabled'}>수정</button>
-      <button type="button" class="btn line sm" style="color:var(--bad);border-color:var(--bad)" id="tDel" ${pk.length ? '' : 'disabled'}>삭제${pk.length ? ` (${pk.length})` : ''}</button></div>`; })()}
+      <button type="button" class="btn line sm dzb" id="tDel" ${pk.length ? '' : 'disabled'}>삭제${pk.length ? ` (${pk.length})` : ''}</button></div>`; })()}
     <div class="scroll"><table><tr><th style="width:36px"><input type="checkbox" id="tAll" aria-label="모두 선택" ${list.length && list.every(t => (S.tpick || []).includes(t.id)) ? 'checked' : ''}></th><th>출장</th><th>기간</th><th class="n">대상</th><th>제출 현황</th></tr>
       ${list.map(t => { const c = t.counts || {}; const sub = Object.values(c).reduce((a, b) => a + b, 0);
         return `<tr class="trow ${S.sel === t.id ? 'sel' : ''}" data-trip="${t.id}" tabindex="0"><td class="tck"><input type="checkbox" data-tpick="${t.id}" aria-label="${esc(t.name)} 선택" ${(S.tpick || []).includes(t.id) ? 'checked' : ''}></td><td><b>${esc(t.purpose)}</b><br><span class="k">${esc(t.destination)}${t.closed ? ' · 마감' : ' · 마감일 ' + md(t.deadline || addDays(t.end_date, 14))}</span></td>
@@ -222,8 +221,8 @@ const transOf = cl => T_ORDER.filter(t => (cl?.rows || []).some(r => r.transport
 const curT = () => S.tab === 'review' ? (S.qT || '전체') : S.peopleT;
 const tChip = t => `<span class="tt${t === '자차' ? ' car' : ''}">${esc(T_NAME[t] || t)}</span>`;
 function detailTab() {
-  const pick = `<div class="acts"><button type="button" class="btn line sm" id="toList">← 출장 목록</button>
-    <select class="in" id="detailSel" style="flex:1;min-width:200px;max-width:520px"><option value="">출장 고르기</option>${S.trips.map(t => `<option value="${t.id}" ${S.sel === t.id ? 'selected' : ''}>${esc(t.name)}${t.closed ? ' · 마감' : t.allPaid ? ' · 지급완료' : ''}</option>`).join('')}</select></div>`;
+  const pick = `<div class="backbar"><button type="button" class="btn ghost sm" id="toList">‹ 출장 목록</button>
+    <select class="in" id="detailSel" aria-label="다른 출장 보기"><option value="">출장 고르기</option>${S.trips.map(t => `<option value="${t.id}" ${S.sel === t.id ? 'selected' : ''}>${esc(t.name)}${t.closed ? ' · 마감' : t.allPaid ? ' · 지급완료' : ''}</option>`).join('')}</select></div>`;
   return pick + (S.detail ? detailHtml() : '<section class="panel"><p class="k">출장 목록에서 출장을 누르거나 위에서 골라 주세요.</p></section>');
 }
 function detailHtml() {
@@ -241,47 +240,60 @@ function detailHtml() {
   const tCount = t => people.filter(p => p.claim && transOf(p.claim).includes(t)).length;
   const F = S.peopleF, shown = people.filter(tOk).filter(p => F === '전체' || (F === '확인 필요' ? need(p) === 0 : F === '확인완료' ? ['확인완료', '마감'].includes(stOf(p)) : stOf(p) === F)).sort((a, b) => need(a) - need(b));
   const hist = cl => (cl.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}${h.byName ? ' (' + esc(h.byName) + ')' : ''}`).join('<br>');
-  return `<section class="panel" id="detail" aria-label="제출 현황"><h2>제출 현황 · ${esc(t.name)}</h2>
-    <div class="k">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)} · 마감일 ${md(dl)}${t.closed ? ' · <b>마감됨</b>' : ''}</div>
-    ${t.rally ? '<div class="note ok">집회 출장 · 근무지외 여비(일비·식비)로 지급 (사무규칙 제46조②)</div>' : ''}
-    ${t.abroad ? `<div class="note">국외 출장 · ${esc(t.abroad.grade)} 등급(일반직 이하) · 적용 환율 1달러 = ${Number(t.abroad.fx).toLocaleString('ko-KR')}원 <button type="button" class="lk2" id="fxEdit">환율 고치기</button></div>` : ''}
-    <div class="prog" aria-hidden="true"><i style="width:${pc('확인완료')};background:var(--ok)"></i><i style="width:${pc('보완요청')};background:var(--bad)"></i><i style="width:${pc('제출')};background:var(--navy)"></i></div>
-    <div class="legend"><span style="--c:var(--ok)">확인완료 ${c.확인완료}</span><span style="--c:var(--bad)">보완요청 ${c.보완요청}</span><span style="--c:var(--navy)">확인 대기 ${c.제출}</span><span style="--c:var(--line)">미제출 ${c.미제출}</span><span>청구 합계 ${won(total)}원</span></div>
-    <div class="acts">
-      ${(() => { const k = people.filter(p => p.claim?.status === '제출' && tOk(p)).length, lab = TF === '전체' ? '' : (T_NAME[TF] || TF) + ' ';
-        return k ? `<button type="button" class="btn sm" id="rvStart">${lab}확인 대기 ${k}건 검토 시작</button>` : ''; })()}
-      ${(() => { const k = clean.filter(tOk).length; return k ? `<button type="button" class="btn line sm" id="quick">${TF === '전체' ? '' : esc(T_NAME[TF] || TF) + ' '}사진으로 빠르게 확인 (${k}건)</button>` : ''; })()}
-      ${c.미제출 && !t.closed ? `<button type="button" class="btn line sm" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
-      <button type="button" class="btn line sm" id="xlsx">입금 목록 엑셀</button>
-      ${c.확인완료 ? `<button type="button" class="btn line sm" id="bulk">은행 대량이체 파일 (확인완료 ${c.확인완료}명)</button>` : ''}
-      ${n - c.미제출 ? '<button type="button" class="btn line sm" id="zip">PDF 모두 받기</button>' : ''}
-      ${t.closed ? '' : '<button type="button" class="btn line sm" id="addMem">대상자 추가</button><button type="button" class="btn line sm" id="editTrip">마감일 변경</button>'}
-      ${t.closed ? '<button type="button" class="btn ghost sm" id="reopen">마감 해제</button>' : '<button type="button" class="btn ghost sm" id="close">출장 마감</button>'}
-      <button type="button" class="btn ghost sm" style="color:var(--bad)" id="delTrip">출장 삭제</button>
+  const rvN = people.filter(p => p.claim?.status === '제출' && tOk(p)).length, qN = clean.filter(tOk).length, lab = TF === '전체' ? '' : (T_NAME[TF] || TF) + ' ';
+  const seg = (key, label, num, color) => `<button type="button" data-pf="${key}" aria-pressed="${F === key}" style="--c:${color}"><span class="lb">${label}</span><span class="num">${num}</span></button>`;
+  return `<section class="panel" id="detail" aria-label="제출 현황">
+    <div class="dhead"><div class="ttl"><h2>${esc(t.name)}</h2>
+      <div class="meta">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''}, ${esc(t.destination)}, 대상 ${n}명, 청구 마감 ${md(dl)}${t.closed ? ' (마감됨)' : ''}</div></div>
+      <div class="acts">
+        ${rvN ? `<button type="button" class="btn" id="rvStart">${lab}검토 시작 (${rvN}건)</button>` : ''}
+        ${qN ? `<button type="button" class="btn line" id="quick">사진으로 빠르게 확인 (${qN}건)</button>` : ''}
+        <details class="menu"><summary class="btn line" role="button">더보기</summary><div class="pop">
+          ${c.미제출 && !t.closed ? `<button type="button" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
+          <button type="button" id="xlsx">입금 목록 엑셀</button>
+          ${c.확인완료 ? `<button type="button" id="bulk">은행 대량이체 파일 (${c.확인완료}명)</button>` : ''}
+          ${n - c.미제출 ? '<button type="button" id="zip">PDF 모두 받기</button>' : ''}
+          <hr>
+          ${t.closed ? '' : '<button type="button" id="addMem">대상자 추가</button><button type="button" id="editTrip">마감일 변경</button>'}
+          ${t.closed ? '<button type="button" id="reopen">마감 해제</button>' : '<button type="button" id="close">출장 마감</button>'}
+          <hr><button type="button" class="dz" id="delTrip">출장 삭제</button>
+        </div></details>
+      </div></div>
+    ${t.rally ? '<div class="note ok">집회 출장: 근무지외 여비(일비·식비)로 지급해요. (사무규칙 제46조②)</div>' : ''}
+    ${t.abroad ? `<div class="note">국외 출장 ${esc(t.abroad.grade)} 등급(일반직 이하), 적용 환율 1달러 = ${Number(t.abroad.fx).toLocaleString('ko-KR')}원 <button type="button" class="lk2" id="fxEdit">환율 고치기</button></div>` : ''}
+    <div class="ledger" role="group" aria-label="상태별로 보기">
+      ${seg('미제출', '미제출', c.미제출, 'var(--muted)')}${seg('제출', '확인 대기', c.제출, 'var(--navy)')}${seg('보완요청', '보완요청', c.보완요청, 'var(--bad)')}${seg('확인완료', '확인완료', c.확인완료, 'var(--ok)')}
+      <div class="tot"><span class="lb">청구 합계</span><span class="num">${won(total)}원</span></div></div>
+    <div class="toolbar">
+      <button type="button" class="chipb" data-pf="전체" aria-pressed="${F === '전체'}">전체 ${n}</button>
+      <button type="button" class="chipb" data-pf="확인 필요" aria-pressed="${F === '확인 필요'}">확인할 것 있음 ${people.filter(p => need(p) === 0).length}</button>
+      <span class="sp"></span>
+      <label class="k" for="ptSel">교통</label><select class="in" id="ptSel">${['전체', ...T_ORDER.filter(tCount)].map(x => `<option value="${x}" ${TF === x ? 'selected' : ''}>${x === '전체' ? '전체' : esc(T_NAME[x] || x)} (${x === '전체' ? people.filter(p => p.claim).length : tCount(x)})</option>`).join('')}</select>
     </div>
-    <div class="acts">${['전체', '확인 필요', '미제출', '제출', '보완요청', '확인완료'].map(x => `<button type="button" class="chipb" data-pf="${x}" aria-pressed="${F === x}">${x === '제출' ? '확인 대기' : x}${x === '확인 필요' ? ' ' + people.filter(p => need(p) === 0).length : ''}</button>`).join('')}</div>
-    <div class="acts"><span class="k">교통</span>${['전체', ...T_ORDER.filter(tCount)].map(x => `<button type="button" class="chipb" data-pt="${x}" aria-pressed="${TF === x}">${x === '전체' ? '전체' : esc(T_NAME[x] || x)} ${x === '전체' ? people.filter(p => p.claim).length : tCount(x)}</button>`).join('')}</div>
     ${TF === '자차' ? (() => { const cs = people.filter(p => p.claim && transOf(p.claim).includes('자차')).map(p => p.claim);
       const wait = cs.filter(cl => cl.status === '제출' && carRows(cl).length && !cl.car_decision).length;
       const act = cs.reduce((a, cl) => a + carRows(cl).reduce((b, { r }) => b + (Number(r.carFare) || 0), 0), 0);
       const base = cs.reduce((a, cl) => a + carRows(cl).reduce((b, { r }) => b + (Number(r.baseFare) || 0), 0), 0);
       return `<div class="sumbar"><div><span>자가용 청구</span><b>${cs.length}건</b></div><div><span>사유 판단 대기</span><b style="color:var(--warn)">${wait}건</b></div><div><span>자가용 실비 합계</span><b>${won(act)}원</b></div><div><span>열차·버스 기준 합계</span><b>${won(base)}원</b></div></div>`; })() : ''}
-    <div class="scroll"><table><tr><th>이름</th><th>소속</th><th>교통</th><th class="n">청구액</th><th>상태</th><th>처리</th></tr>
+    <div class="scroll"><table><tr><th>이름</th><th>소속</th><th>교통</th><th class="n">청구액</th><th>상태</th><th></th></tr>
       ${shown.map(p => { const cl = p.claim;
-        return `<tr><td>${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<br><span class="k">${esc(p.emp_no)}${p.activated ? '' : ' · 앱 미가입'}</span></td>
+        const fl = cl?.status === '제출' ? flagsOf(p) : [];
+        const menu = cl ? [`<button type="button" data-pdf="${cl.id}">청구서 PDF 보기</button>`,
+            cl.photos_archived ? '' : `<button type="button" data-edit="${cl.id}" data-name="${esc(p.name)}">내용 수정</button><button type="button" data-remake="${cl.id}">PDF 다시 만들기</button>`,
+            cl.status === '보완요청' ? `<button type="button" data-notify="${esc(p.emp_no)}">보완요청 알림 문구</button>` : '',
+            ['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : '',
+            ['제출', '확인완료'].includes(cl.status) && !t.closed ? `<hr><button type="button" class="dz" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''].join('')
+          : t.closed ? '' : `<button type="button" class="dz" data-rm="${esc(p.emp_no)}" data-name="${esc(p.name)}">대상자에서 빼기</button>`;
+        return `<tr><td class="who">${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<span class="k">${esc(p.emp_no)}${p.activated ? '' : ', 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
           <td>${cl ? transOf(cl).map(tChip).join('') : ''}</td>
           <td class="n">${cl ? won(cl.totals?.total) + '원' : '-'}</td>
-          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' && cl.need?.length ? ` <span class="badge ${cl.need.every(j => cl.checks?.[j]) ? 'b-ok' : 'b-mute'}">구간 확인 ${cl.need.filter(j => cl.checks?.[j]).length}/${cl.need.length}</span>` : ''}${cl.status === '제출' ? (blocking(flagsOf(p)).length ? '' : ' <span class="badge b-ok">바로 확인 가능</span>') + (flagsOf(p).length ? '<br>' + flagsOf(p).map(x => `<span class="badge ${String(x).startsWith('참고:') ? 'b-mute' : 'b-due'}">${esc(x)}</span>`).join(' ') : '') : (lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : '')}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
-            ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
-            <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
-          <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
-            ${cl.status === '제출' ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>검토</b></button>` : ''}
-            ${['제출', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2 bad" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''}
-            ${cl.status === '보완요청' ? `<button type="button" class="lk2" data-notify="${esc(p.emp_no)}">알림 문구</button>` : ''}
-            ${['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : ''}
-            ${cl.photos_archived ? '' : `<button type="button" class="lk2" data-edit="${cl.id}" data-name="${esc(p.name)}">내용 수정</button><button type="button" class="lk2" data-remake="${cl.id}">PDF 다시 만들기</button>`}`
-            : t.closed ? '' : `<button type="button" class="lk2 bad" data-rm="${esc(p.emp_no)}" data-name="${esc(p.name)}">대상자 제외</button>`}</div></td></tr>`; }).join('') || '<tr><td colspan="6" class="k">해당하는 사람이 없어요.</td></tr>'}
+          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' && cl.need?.length ? ` <span class="k">증빙 ${cl.need.filter(j => cl.checks?.[j]).length}/${cl.need.length}</span>` : ''}${cl.status !== '제출' && lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : ''}
+            ${cl.status === '제출' ? `<div class="flags">${blocking(fl).length ? fl.map(x => String(x).startsWith('참고:') ? `<span class="m">${esc(x)}</span>` : esc(x)).join(', ') : '<span style="color:var(--ok)">바로 확인 가능</span>'}</div>` : ''}
+            ${cl.status === '보완요청' ? `<div class="k">${esc(cl.fix_memo)}</div>` : ''}
+            ${cl.notes ? `<div class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</div>` : ''}
+            <details class="k hist"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
+          <td class="act">${cl?.status === '제출' ? `<button type="button" class="btn sm" data-rv="${cl.id}">검토</button>` : cl ? `<button type="button" class="btn line sm" data-pdf="${cl.id}">PDF</button>` : ''}${menu ? `<details class="menu"><summary class="dots" aria-label="${esc(p.name)} 더보기" role="button">⋯</summary><div class="pop">${menu}</div></details>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="k">해당하는 사람이 없어요.</td></tr>'}
     </table></div></section>`;
 }
 
@@ -294,6 +306,17 @@ function staffTab() {
   const cnt = k => S.emps.filter(e => empState(e) === k).length;
   const p = S.imp;
   return `<div class="grid">
+  <section class="panel full"><h2>직원 ${S.emps.length}명</h2>
+    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
+    <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
+      ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
+    <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
+      ${list.slice(0, 400).map(e => { const s = empState(e);
+        return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
+        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
+        <td><div class="acts">${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="btn ghost sm" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>` : ''}
+          ${e.active && e.emp_no !== S.me?.emp_no ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
+    </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section>
   <section class="panel"><h2>직원 명단 올리기</h2>
     <p class="k" style="margin:0">엑셀 파일을 고르거나, 엑셀에서 <b>사번 · 이름 · 소속</b> 세 칸을 복사해 붙여넣으세요. 저장 전에 바뀌는 내용을 먼저 보여 드려요.</p>
     <label class="btn line" style="text-align:center">엑셀 파일 고르기 (.xlsx · .csv)<input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden></label>
@@ -316,17 +339,7 @@ function staffTab() {
     <div class="field"><span>대상자 — 이름이나 사번을 입력하고 고르거나, 엑셀에서 여러 명을 복사해 붙여넣으세요</span>${pickerHtml('grp', S.grpMatch)}</div>
     <button type="button" class="btn" id="grpSave">묶음 저장</button>
   </section>
-  <section class="panel"><h2>직원 ${S.emps.length}명</h2>
-    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
-    <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
-      ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
-    <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
-      ${list.slice(0, 400).map(e => { const s = empState(e);
-        return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
-        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
-        <td><div class="acts">${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="lk2 bad" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>` : ''}
-          ${e.active && e.emp_no !== S.me?.emp_no ? `<button type="button" class="lk2" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
-    </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section></div>`;
+</div>`;
 }
 
 // ══ 설정 탭 ══
@@ -517,7 +530,7 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.trip) { S.peopleF = '전체'; S.peopleT = '전체'; S.tab = 'detail'; await run(() => loadDetail(el.dataset.trip)); render(); scrollTo(0, 0); return; }
   if (el.id === 'toList') { S.tab = 'trips'; render(); return; }
   if (el.dataset.tripf) { S.tripF = el.dataset.tripf; return render(); }
-  if (el.dataset.pf) { S.peopleF = el.dataset.pf; render(); return; }
+  if (el.dataset.pf) { S.peopleF = S.peopleF === el.dataset.pf && el.closest('.ledger') ? '전체' : el.dataset.pf; render(); return; }
   if (el.dataset.adm) {
     const on = !!el.dataset.on;
     if (!confirm(on ? `${el.dataset.name} 님을 담당자로 지정할까요? 담당자 화면을 쓰고 모든 청구를 볼 수 있어요.` : `${el.dataset.name} 님의 담당자 권한을 해제할까요? 맡은 출장은 '담당자 없음'이 돼요.`)) return;
@@ -607,6 +620,7 @@ $('main').addEventListener('input', e => {
   if (t.id?.startsWith('f_') && t.type !== 'checkbox') { f[t.id.slice(2)] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
+  if (e.target.id === 'ptSel') { S.peopleT = e.target.value; return render(); }
   if (e.target.id === 'detailSel') { if (!e.target.value) return; S.peopleF = '전체'; S.peopleT = '전체'; await run(() => loadDetail(e.target.value)); return render(); }
   const t = e.target, f = S.form;
   if (t.id === 'payYear') { S.payYear = Number(t.value); S.pay = null; render(); await run(loadPay); return render(); }
@@ -1161,3 +1175,9 @@ document.addEventListener('pointerdown', e => {
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
 });
 document.addEventListener('wheel', e => { const box = e.target.closest('#qTrips'); if (box && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { box.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+
+// 더보기 메뉴: 항목을 누르거나 바깥을 누르면 닫힘, 하나만 열림
+document.addEventListener('click', e => {
+  document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.pop button, .pop a')) d.open = false; });
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(d => { d.open = false; }); });
