@@ -56,7 +56,7 @@ export const RECEIPT_TRANSPORTS = ['KTX', '버스', '자차'];   // 운임 영�
 // 자가용 출장 사실 증빙 (여비규정 제9조의5③): 직원이 증빙 방법을 고름
 //  '고속도로' = 하이패스 이용내역·고속도로 통행영수증 (구간마다), '국도' = 주유소 카드전표·현금영수증 (출장 전체에서 1장 이상)
 export const ROADS = ['고속도로', '국도'];
-export const ROAD_LABEL = { 고속도로: '하이패스·통행영수증', 국도: '주유 영수증' };
+export const ROAD_LABEL = { 고속도로: '하이패스(고속도로) 증빙', 국도: '주유(국도) 증빙' };
 // 자가용 운임: 철도운임이 원칙, 철도를 이용할 수 없으면 버스운임 (여비규정 별표1 비고4)
 //  사유 없음 → 같은 구간 KTX(또는 버스) 요금과 자가용 실비 중 적은 금액
 //  사유 1~5 → 담당자가 인정하면 자가용 실비, 인정하지 않으면 철도·버스 요금
@@ -319,7 +319,7 @@ export function evidenceCheck(rows, files) {
     if (isMove(r)) {
       if ((r.transport === 'KTX' || r.transport === '버스') && !at(i)) throw new Error(name(r) + ': 승차권이나 영수증을 첨부하세요.');
       if (r.transport === CAR) {
-        if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스·통행영수증 또는 주유 영수증)을 고르세요.');
+        if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스(고속도로) 증빙 또는 주유(국도) 증빙)을 고르세요.');
         if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
         if (r.road === '국도') road.push(i);
         if (r.baseKind && r.baseKind !== '없음' && !r.baseAuto && !base(i)) throw new Error(name(r) + ': 같은 구간 ' + (r.baseKind === 'KTX' ? '열차' : '버스') + ' 요금 화면(코레일톡·버스 예매 앱 캡처)을 올려 주세요.');
