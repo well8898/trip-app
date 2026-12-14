@@ -179,7 +179,17 @@ export function computeRows(input, trip, opts) {
     const n = no + '번째 구간: ';
     const date = String(r.date || '').trim();
     if (!isDate(date)) throw new Error(n + '일자를 입력하세요.');
-    if (date < String(trip.start_date) || date > String(trip.end_date)) throw new Error(n + '일자가 출장 기간을 벗어났습니다.');
+    // 전일 숙박: 출장 첫날 바로 전날, 숙박비만 (일비·식비·운임 없음)
+    const pre = r.preNight === true && date === dayBefore(trip.start_date);
+    if (!pre && (date < String(trip.start_date) || date > String(trip.end_date))) throw new Error(n + '일자가 출장 기간을 벗어났습니다.');
+    if (pre) {
+      const place = String(r.destination || r.origin || '').trim();
+      if (!place) throw new Error(n + '전일 숙박 장소를 입력하세요.');
+      const lodging = toWon(r.lodging), lodgingType = LODGING_TYPES[r.lodgingType] ? r.lodgingType : '';
+      return { no, date, origin: place, waypoint: '', destination: place, transport: '', km: 0, fare: 0, carFare: 0, baseKind: '', baseFare: 0, baseAuto: false, baseInfo: '', baseWhy: '',
+        meals: 0, meal: 0, mealReason: '', lodging, preLodging: lodging, lodgingType, lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
+        etc: 0, daily: 0, road: '', proofWith: null, dailyManual: null, needsProof: false, preNight: true };
+    }
     const origin = String(r.origin || '').trim(), destination = String(r.destination || '').trim();
     const waypoint = splitWaypoints(r.waypoint).join(', ');
     if (!origin || !destination) throw new Error(n + '출발지와 도착지를 모두 입력하세요.');
@@ -249,8 +259,8 @@ export function computeRows(input, trip, opts) {
   const moved = rows.filter(r => isMove(r));
   const tooShort = !!opts.inner && moved.length > 0 && moved.every(r => r.km > 0) && totalKm <= RULES.INNER_NONE_KM;
   const seen = {};
-  rows.forEach(r => { if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)) + longExtra; } });
-  rows.forEach(r => { if (r.dailyManual != null) r.daily = r.dailyManual; });
+  rows.forEach(r => { if (r.preNight) return; if (!seen[r.date]) { seen[r.date] = true; r.daily = tooShort ? 0 : Math.max(0, full - (carDays.has(r.date) ? RULES.UNION_CAR_DAILY_CUT : 0)) + longExtra; } });
+  rows.forEach(r => { if (r.dailyManual != null && !r.preNight) r.daily = r.dailyManual; });
 
   // 하루 식비 상한
   const used = {};
@@ -296,6 +306,17 @@ export function applyCarDecision(rows, decision) {
   totals.total = totals.fare + totals.daily + totals.lodging + totals.meal + totals.etc;
   return { rows: out, totals };
 }
+// 전일 숙박: 출장 첫날의 전날 (yyyy-MM-dd)
+export function dayBefore(d) { const t = new Date(String(d) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }
+// 전일 숙박 담당자 판단: 인정이면 숙박비 그대로, 불인정이면 0원
+export function applyPreNight(rows, decision) {
+  const out = rows.map(r => (r.preNight ? { ...r, lodging: decision === 'no' ? 0 : (r.preLodging ?? r.lodging) } : r));
+  const sum = k => out.reduce((a, r) => a + (r[k] || 0), 0);
+  const totals = { km: Math.round(out.reduce((a, r) => a + (r.km || 0), 0) * 10) / 10, fare: sum('fare'), daily: sum('daily'), lodging: sum('lodging'), meal: sum('meal'), etc: sum('etc') };
+  totals.total = totals.fare + totals.daily + totals.lodging + totals.meal + totals.etc;
+  return { rows: out, totals };
+}
+export const preNightPending = (rows, pre) => (rows || []).some(r => r.preNight) && !(pre && pre.decision);
 // 자가용 사유 판단이 필요한 청구 (사유 1~5)
 export const carPending = (rows, reason, decision) => !decision && /^[1-5]\./.test(String(reason || '')) && (rows || []).some(r => r.transport === CAR && r.km > 0);
 

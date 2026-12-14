@@ -118,6 +118,16 @@ details summary{cursor:pointer}
 .rcard h3{margin:0;font-size:15.5px}
 table.legs{font-size:14px}
 table.legs td{vertical-align:top;cursor:pointer}
+table.legs tr.tf td{background:var(--warn-soft)}
+table.legs tr.tf.sel td{background:var(--pick)}
+.tt{display:inline-block;font-size:12.5px;padding:1px 7px;border-radius:8px;background:var(--soft);color:var(--ink);margin:1px 3px 1px 0;white-space:nowrap}
+.tt.car{background:var(--warn-soft);color:var(--warn);font-weight:700}
+.pill{background:var(--warn-soft);color:var(--warn);font-weight:700;border-radius:999px;padding:3px 12px;font-size:13.5px;white-space:nowrap}
+.sumbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sumbar div{background:var(--soft);border-radius:14px;padding:10px 12px}
+.sumbar b{display:block;font-size:18px}
+.sumbar span{font-size:13px;color:var(--muted)}
+@media (max-width:700px){.sumbar{grid-template-columns:1fr 1fr}}
 table.legs tr.sel td{background:var(--pick)}
 table.legs tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--navy)}
 .chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;border-radius:9px;padding:2px 8px;white-space:nowrap}
@@ -159,10 +169,10 @@ table.legs tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--navy)}
 </head>
 <body>
 <header><div class="hin"><h1>출장 여비 · 담당자</h1><span id="who"></span><a href="../app/">직원 앱</a><button type="button" class="lk" id="logout">로그아웃</button></div>
-  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="pay" aria-pressed="false">지급</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
+  <nav id="tabs"><button type="button" data-tab="trips" aria-pressed="true">출장</button><button type="button" data-tab="review" aria-pressed="false">검토</button><button type="button" data-tab="staff" aria-pressed="false">직원 명단</button><button type="button" data-tab="pay" aria-pressed="false">지급</button><button type="button" data-tab="settings" aria-pressed="false">설정</button></nav></header>
 <main id="main"><div class="center">불러오는 중…</div></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="admin.js?v=202612140528"></script>
+<script type="module" src="admin.js?v=202612140621"></script>
 </body>
 </html>

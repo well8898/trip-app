@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck } from './rules.js?v=202612140528';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140528';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140621';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140621';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -74,7 +74,7 @@ const loadDraft = id => {
     if (!d || !d.legs) return null;
     const clean = p => (p && String(p.thumb).startsWith('blob:') ? { ...p, thumb: '' } : p);
     d.legs.forEach(l => { l.receipts = (l.receipts || []).map(clean); l.proof = clean(l.proof); l.baseProof = clean(l.baseProof || null); l.baseKind ??= ''; l.baseFare ??= ''; l.baseAuto ??= false; l.baseInfo ??= ''; l.baseLoading = false; });
-    d.fareReasonDetail ??= '';
+    d.fareReasonDetail ??= ''; d.preNight ??= { on: false, reason: '' };
     Object.values(d.days || {}).forEach(x => { x.lodgingReceipts = (x.lodgingReceipts || []).map(clean); x.lodgingType ??= ''; x.lodgingReason ??= ''; x.lodgingPlace ??= ''; });
     if (d.category === '국외' && !d.ab) d.category = '근무지외';
     if (d.ab) { Object.values(d.ab.days || {}).forEach(x => { x.receipts = (x.receipts || []).map(clean); }); (d.ab.fares || []).forEach(x => { x.receipts = (x.receipts || []).map(clean); }); }
@@ -93,7 +93,7 @@ function initialForm(trip) {
     : ds.map((d, i) => i === 0 ? leg(d, br, dest) : i === ds.length - 1 ? leg(d, dest, br) : leg(d, dest, dest));
   const dayInfo = {};
   ds.forEach(d => { dayInfo[d] = { meals: null, lodging: '', lodgingReceipts: [], lodgingType: '', lodgingReason: '', lodgingPlace: '' }; });
-  return { category: '근무지외', categoryEtc: '', innerHours: '', legs, days: dayInfo, fareReason: '', planOk: null, noDouble: false,
+  return { category: '근무지외', categoryEtc: '', innerHours: '', legs, days: dayInfo, fareReason: '', planOk: null, noDouble: false, preNight: { on: false, reason: '' },
     branch: br, bank: S.me.bank || '', account: S.me.account || '', holder: S.me.holder || S.me.name, keep: [], keptFiles: [] };
 }
 // ── 국외 출장 (조합 사무규칙 제13조 → 여비규정 별표3, 일반직 이하) ──
@@ -206,7 +206,8 @@ function formFromClaim(trip, claim) {
   f.branch = claim.branch; f.bank = claim.bank; f.account = claim.account; f.holder = claim.holder; f.planOk = '그대로예요';
   f.fareReason = /^[1-5]\./.test(claim.fare_reason) ? claim.fare_reason : '';
   f.fareReasonDetail = claim.fare_reason_detail || '';
-  f.legs = claim.rows.map((r, i) => {
+  const legRowsC = claim.rows.filter(r => !r.preNight), preR = claim.rows.find(r => r.preNight);
+  f.legs = legRowsC.map((r, i) => {
     const pf = files.find(x => x.kind === 'route' && x.row_index === i), bf = files.find(x => x.kind === 'base' && x.row_index === i);
     return { date: r.date, origin: r.origin, waypoint: r.waypoint, destination: r.destination, transport: r.transport, km: r.km, kakaoKm: null,
       road: r.road || '', proofWith: r.proofWith ?? null, kmEdited: !!r.needsProof, fare: r.transport && !NO_FARE.includes(r.transport) && r.transport !== CAR ? commas(r.fare) : '', etc: commas(r.etc),
@@ -216,17 +217,33 @@ function formFromClaim(trip, claim) {
       baseAuto: !!r.baseAuto, baseInfo: r.baseInfo || '', baseKey: r.baseAuto ? [r.origin, r.destination, r.date].join('|') : null };
   });
   const seen = {};
-  claim.rows.forEach(r => { const d = f.days[r.date]; if (!d) return;
+  if (preR) { f.preNight = { on: true, reason: claim.pre_night?.reason || '' }; const d = f.days[preR.date] = emptyDay();
+    d.lodging = preR.lodging ? commas(preR.lodging) : ''; d.lodgingType = preR.lodgingType || ''; d.lodgingReason = preR.lodgingReason || ''; d.lodgingPlace = preR.lodgingPlace || ''; }
+  legRowsC.forEach(r => { const d = f.days[r.date]; if (!d) return;
     if (!seen[r.date]) { seen[r.date] = true; d.meals = r.meals; d.lodging = r.lodging ? commas(r.lodging) : '';
-      d.lodgingType = r.lodgingType || ''; d.lodgingReason = r.lodgingReason || ''; d.lodgingPlace = r.lodgingPlace || ''; } });
+      d.lodgingType = r.lodgingType || (r.date !== trip.end_date ? 'none' : ''); d.lodgingReason = r.lodgingReason || ''; d.lodgingPlace = r.lodgingPlace || ''; } });
   f.keptFiles = files.filter(x => x.kind === 'receipt' && (x.row_index == null || !f.legs[x.row_index])).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
   f.keep = [...f.keptFiles.map(x => x.path), ...f.legs.flatMap(l => l.receipts.map(r => r.path)), ...f.legs.filter(l => l.proof).map(l => l.proof.path), ...f.legs.filter(l => l.baseProof).map(l => l.baseProof.path)];
   return f;
 }
 
+// ── 전일 숙박: 출장 첫날 바로 전날 밤, 숙박비만 (담당자가 사유를 확인한 뒤 인정) ──
+const preDate = () => dayBefore(S.trip.start_date);
+const preOn = f => !!f.preNight?.on && !f.ab;
+const prePlace = f => (f.legs.find(l => l.date === S.trip.start_date)?.destination || S.trip.destination || '').trim();
+const emptyDay = () => ({ meals: null, lodging: '', lodgingReceipts: [], lodgingType: '', lodgingReason: '', lodgingPlace: '' });
 // ── 계산 (서버와 같은 rules.js) ──
 const moving = l => isMove(l);
 function toRows(f) {
+  const rows = legRows(f);
+  if (preOn(f)) {   // 구간 번호가 바뀌지 않게 맨 뒤에 붙임 (사진의 구간 번호 그대로)
+    const d = f.days[preDate()] || emptyDay(), lt = d.lodgingType === 'none' ? '' : d.lodgingType || '';
+    rows.push({ no: rows.length + 1, date: preDate(), origin: prePlace(f), waypoint: '', destination: prePlace(f), transport: '', preNight: true,
+      km: 0, fare: 0, etc: 0, meals: 0, lodging: lt ? num(d.lodging) : 0, lodgingType: lt, lodgingReason: d.lodgingReason || '', lodgingPlace: d.lodgingPlace || '' });
+  }
+  return rows;
+}
+function legRows(f) {
   const firstOfDay = {};
   return f.legs.map((l, i) => {
     const first = !firstOfDay[l.date]; firstOfDay[l.date] = true;
@@ -234,8 +251,8 @@ function toRows(f) {
     const mv = moving(l);
     return { no: i + 1, date: l.date, origin: l.origin.trim(), waypoint: l.waypoint, destination: l.destination.trim(), transport: mv ? l.transport : '', road: mv && l.transport === CAR ? l.road || '' : '', proofWith: sharedOk(l) ? l.proofWith : null,
       km: mv ? num(l.km) : 0, fare: num(l.fare), etc: num(l.etc), meals: first ? d.meals : 0, mealReason: '',
-      lodging: first ? num(d.lodging) : 0,
-      lodgingType: first ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
+      lodging: first && d.lodgingType !== 'none' ? num(d.lodging) : 0,
+      lodgingType: first && d.lodgingType !== 'none' ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
       needsProof: mv && l.kmEdited };
   });
 }
@@ -390,13 +407,16 @@ function claimScreens() {
         ${f.category === INNER ? `<div class="field"><span>출장 시간</span>${ch('innerHours', INNER_HOURS.map(h => [h]), 'two', f.innerHours)}</div>` : ''}
         ${f.category === '기타' ? `<label class="field"><span>기타 내용</span><input class="in" id="categoryEtc" maxlength="40" value="${esc(f.categoryEtc)}"></label>` : ''}
         <p class="hint" style="text-align:left">국외 출장은 담당자가 국외 출장으로 만든 출장에서 청구해요.</p>` },
-    { id: 'plan', t: '일정', ok: () => f.legs.length > 0 && f.legs.every(l => l.origin.trim() && l.destination.trim()) && S.editLeg == null,
-      why: () => S.editLeg != null ? '수정 중인 구간을 [저장]해 주세요' : '모든 구간의 출발지와 도착지를 넣어 주세요',
+    { id: 'plan', t: '일정', ok: () => f.legs.length > 0 && f.legs.every(l => l.origin.trim() && l.destination.trim()) && S.editLeg == null && (!preOn(f) || f.preNight.reason.trim().length >= 5),
+      why: () => S.editLeg != null ? '수정 중인 구간을 [저장]해 주세요' : preOn(f) && f.preNight.reason.trim().length < 5 ? '전일 숙박 사유를 구체적으로 적어 주세요' : '모든 구간의 출발지와 도착지를 넣어 주세요',
       body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
         ${S.trip.rally ? '<div class="note ok"><b>집회 출장</b>: 집회 장소와 상관없이 근무지외 여비(일비·식비)로 지급해요. (사무규칙 제46조②)</div>' : ''}
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
         <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
         <label class="field"><span>소속(지역) — 첫날 출발지</span><select class="in" id="fBranch">${S.branches.map(b => `<option ${b.name === f.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="agree"><input type="checkbox" id="preNight" ${preOn(f) ? 'checked' : ''}><span><b>전일 숙박</b> — 출장 전날(${md(preDate())}) 미리 가서 숙박했어요</span></label>
+        ${preOn(f) ? `<div class="note warn">담당자가 사유를 확인한 뒤 전일 숙박이 인정됩니다. 전일 숙박은 <b>숙박비만</b> 지급해요 (일비·식비 없음). 숙박비는 [식사·숙박] 단계에서 넣어요.</div>
+          <label class="field"><span>전일 숙박 사유 (필수)</span><input class="in" id="preNightReason" maxlength="200" value="${esc(f.preNight.reason)}" placeholder="예: 오전 9시 행사 시작으로 당일 첫차로는 도착 불가"></label>` : ''}
         ${f.branch !== S.me.branch ? `<div class="note warn">소속을 ${esc(S.me.branch || '(없음)')}에서 ${esc(f.branch)}(으)로 바꿔요. 담당자 화면에 '소속 변경'으로 표시돼요.</div>` : ''}` },
     { id: 'trans', t: '교통', ok: () => mv.every(([l]) => TRANSPORTS.includes(l.transport)) && (!hasCar(f) || carReasonOk(f)),
       why: () => mv.some(([l]) => !TRANSPORTS.includes(l.transport)) ? '구간마다 교통편을 골라 주세요' : !f.fareReason ? '자가용을 이용한 사유를 골라 주세요' : '자가용 이용 사유를 구체적으로 적어 주세요',
@@ -410,7 +430,9 @@ function claimScreens() {
           <div class="field" id="carReason"><span>자가용 이용 사유 (필수)</span>
           ${ch('fareReason', CAR_REASONS.map(r => [r]), '', f.fareReason)}</div>
           ${/^[1-5]\./.test(f.fareReason) ? `<label class="field"><span>구체적인 사유 (필수 · 담당자가 보고 판단해요)</span><input class="in" id="fareReasonDetail" maxlength="200" value="${esc(f.fareReasonDetail || '')}" placeholder="예: 근무지 또는 출장지 근처에 기차역 및 버스터미널이 없어 부득이하게 자가용을 이용함"></label>` : ''}` : ''}` },
-    ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) })),
+    ...mv.flatMap(([l, i]) => l.transport === CAR
+      ? (carIdx(f)[0] === i ? [{ id: 'car', t: '운임·증빙', ok: () => !carWhy(f), why: () => carWhy(f), body: () => carScreen(f) }] : [])
+      : [{ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) }]),
     { id: 'meals', t: '식사·숙박', show: () => f.category !== INNER || nights().length > 0, ok: () => !mealsWhy(), why: () => mealsWhy(),
       body: () => mealsScreen() },
     { id: 'review', t: '확인·제출', ok: () => !reviewWhy(), why: () => reviewWhy(), body: () => reviewScreen() },
@@ -446,6 +468,44 @@ function legWhy(l) {
   return '';
 }
 const legOk = l => !legWhy(l);
+// ── 자가용: 갈 때·올 때 경로를 한 화면에, 증빙 방법은 출장 전체 한 번 ──
+const carIdx = f => f.legs.map((l, i) => (moving(l) && l.transport === CAR ? i : -1)).filter(i => i >= 0);
+const carTag = (f, i) => { const c = carIdx(f), k = c.indexOf(i); return c.length > 1 && k === 0 ? '갈 때' : c.length > 1 && k === c.length - 1 ? '올 때' : c.length > 1 ? (k + 1) + '번째 이동' : '이동'; };
+const carRoad = f => { const c = carIdx(f).map(i => f.legs[i].road); return c.length && c.every(r => r === c[0]) ? c[0] || '' : ''; };
+const carAll = f => { const c = carIdx(f); return c.length > 1 && c.slice(1).every(i => f.legs[i].proofWith === c[0]); };
+function carWhy(f) {
+  const c = carIdx(f), road = carRoad(f);
+  for (const i of c) { const l = f.legs[i]; if (!(num(l.km) > 0)) return `${carTag(f, i)} 실제 이동거리를 넣어 주세요`; if (proofNeeded(l) && !l.proof) return `${carTag(f, i)} 경로 증빙(네비·지도 캡처)을 올려 주세요`; }
+  if (!ROADS.includes(road)) return '증빙 방법을 골라 주세요';
+  if (road === '고속도로') { const miss = c.filter(i => !f.legs[i].receipts.length && !sharedOk(f.legs[i])); if (miss.length) return miss.map(i => carTag(f, i)).join('·') + ' 하이패스 내역을 올려 주세요'; }
+  if (road === '국도' && !c.some(i => f.legs[i].receipts.length)) return '주유 영수증(카드전표·현금영수증)을 올려 주세요';
+  return '';
+}
+function carScreen(f) {
+  const c = carIdx(f), road = carRoad(f), all = carAll(f), rate = S.trip.fuelRate || 307, i0 = c[0];
+  const legBox = i => { const l = f.legs[i], kk = l.kakaoKm;
+    return `<div class="cleg"><div class="cmap">${l.path && l.path.length > 1 ? mapSvg(l.path) : ''}</div><div><span class="ctag">${carTag(f, i)}</span><b>${md(l.date)}</b><br>${esc(l.origin)}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination)}<br>
+      <span class="k">${l.routeErr ? '경로를 찾지 못했어요 — 실제 거리를 넣어 주세요' : kk == null ? '경로를 찾는 중…' : `카카오 추천 경로 ${kk}km`} · 유류비 ${won(Math.round(num(l.km) * rate))}</span></div></div>
+      ${ch('kmok' + i, [['맞아요', '이 거리로 청구'], ['달라요', '실제 거리 입력']], 'two', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
+      ${l.routeErr || l.kmEdited ? `<label class="field"><span>${carTag(f, i)} 실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}
+      ${proofNeeded(l) ? `<div class="field"><span>${carTag(f, i)} 경로 증빙 (네비·지도 캡처)</span>${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : ''}`; };
+  const slot = i => { const l = f.legs[i], sh = sharedOk(l);
+    return `<div class="field"><span>${carTag(f, i)} · ${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</span>${sh ? '<div class="note ok">앞 사진에 함께 있어요</div>' : thumbs(l.receipts, 'rc' + i) + photoBtn(carTag(f, i) + ' 하이패스 내역 올리기', `data-rc="${i}"`, l.receipts.length > 0)}</div>`; };
+  const st = c.map(i => { const ok = f.legs[i].receipts.length || sharedOk(f.legs[i]); return `<span class="${ok ? 's-ok' : 's-no'}">${carTag(f, i)} ${ok ? '✓' : '영수증 필요'}</span>`; }).join('');
+  return `<h2>자가용 이동</h2><p class="sub">${c.length > 1 ? '갈 때·올 때 경로를 한 번에 확인해요' : '경로를 확인해 주세요'}</p>
+    ${c.map(legBox).join('')}
+    <div class="field"><span>증빙은 무엇으로 낼까요? (자가용 이동 전체 한 번)</span>
+      ${ch('carroad', [['고속도로', '하이패스(고속도로) 증빙', c.length > 1 ? '왕복 이용내역·통행영수증' : '이용내역·통행영수증'], ['국도', '주유(국도) 증빙', '주유소 카드전표·현금영수증']], 'two', road)}</div>
+    ${road === '고속도로' ? `<div class="note warn"><b>하이패스 증빙은 ${c.length > 1 ? '왕복이 모두 있어야' : '이 구간 내역이 있어야'} 인정돼요.</b><br>${c.length > 1 ? '갈 때와 올 때 통행 내역이 각각 보여야 해요. 하이패스 앱 캡처 한 장에 모두 나오면 한 장만 올리고 아래를 체크하세요.' : '하이패스 앱 캡처나 고속도로 통행영수증을 올려 주세요.'}</div>
+      ${all ? slot(i0) : c.map(slot).join('')}
+      ${c.length > 1 ? `<label class="agree"><input type="checkbox" id="carAll" ${all ? 'checked' : ''} ${f.legs[i0].receipts.length ? '' : 'disabled'}><span>한 장에 ${c.length > 2 ? '모든 구간' : '갈 때·올 때'} 통행 내역이 모두 있어요${f.legs[i0].receipts.length ? '' : ' <small>(먼저 ' + carTag(f, i0) + ' 사진을 올려 주세요)</small>'}</span></label>` : ''}
+      <div class="status">${st}</div>` : ''}
+    ${road === '국도' ? `<div class="note">출장지나 이동 경로의 주유소에서 결제한 <b>카드전표·현금영수증 1장 이상</b>을 올려 주세요. 주유비는 따로 지급하지 않아요 (유류비는 거리 × 1km 단가로 계산).</div>
+      <div class="field"><span>주유 영수증</span>${thumbs(f.legs[i0].receipts, 'rc' + i0)}${photoBtn('주유 영수증 올리기', `data-rc="${i0}"`, f.legs[i0].receipts.length > 0)}</div>
+      <p class="hint" style="text-align:left">고속도로를 일부만 탔다면 하이패스 증빙을 고르고 왕복 내역을 올리거나, 주유 증빙으로 내면 돼요.</p>` : ''}
+    ${road ? `<label class="field"><span>통행료·주차비 합계 (원, 없으면 비워 두세요 · 적으면 그 영수증도 함께 올려 주세요)</span><input class="in r" data-letc="${i0}" inputmode="numeric" value="${esc(f.legs[i0].etc)}"></label>` : ''}
+    <div class="note">자가용 운임은 <b>담당자가 사유를 확인한 뒤</b> 자가용 실비 또는 같은 구간 열차·버스 요금으로 정해요. 화면의 금액은 실비 기준 예상 금액이에요.</div>`;
+}
 function legScreen(l, i) {
   const t = l.transport, ticket = t === 'KTX' || t === '버스';
   const kk = l.kakaoKm;
@@ -481,38 +541,51 @@ function legScreen(l, i) {
     (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(왕복 300km 이상이면 날마다 일비 5천원 추가)에만 쓰여요.</div>` : '');
 }
 const nights = () => days(S.trip.start_date, S.trip.end_date).filter(d => d !== S.trip.end_date && S.f.legs.some(l => l.date === d));
+// 숙박: 밤마다 지역 또는 '숙박 안 함'을 꼭 고름
+function lodgWhy(f, d, label) {
+  const x = f.days[d];
+  if (!x || !x.lodgingType) return label.endsWith('전일') ? `${label} 숙박 지역을 골라 주세요` : `${label} 숙박을 골라 주세요 (안 했으면 '숙박 안 함')`;
+  if (x.lodgingType === 'none') return '';
+  if (!(num(x.lodging) > 0)) return `${label} 숙박비를 넣어 주세요`;
+  const cap = LODGING_TYPES[x.lodgingType].cap;
+  if (num(x.lodging) > Math.floor(cap * (1 + RULES.LODGING_PEAK))) return `${label} 숙박비가 상한을 초과해요`;
+  if (num(x.lodging) > cap && !x.lodgingReason.trim()) return `${label} 상한 초과 사유를 입력해 주세요`;
+  if (!x.lodgingReceipts.length && !f.keptFiles.length) return `${label} 숙박 영수증을 첨부해 주세요`;
+  return '';
+}
 function mealsWhy() {
   const f = S.f;
   const legDays = new Set(f.legs.map(l => l.date));
+  if (preOn(f)) { const w = lodgWhy(f, preDate(), md(preDate()) + ' 전일'); if (w) return w; if (f.days[preDate()]?.lodgingType === 'none') return '전일 숙박비가 없으면 일정에서 전일 숙박 체크를 해제해 주세요'; }
   if (f.category !== INNER) for (const [d, x] of Object.entries(f.days)) if (legDays.has(d) && x.meals == null) return md(d) + ' 식사 횟수를 선택해 주세요';
-  for (const d of nights()) {
-    const x = f.days[d];
-    if (!(num(x.lodging) > 0)) continue;
-    if (!x.lodgingType) return md(d) + ' 숙박한 지역을 선택해 주세요';
-    const cap = LODGING_TYPES[x.lodgingType].cap;
-    if (num(x.lodging) > Math.floor(cap * (1 + RULES.LODGING_PEAK))) return md(d) + ' 숙박비가 상한을 초과해요';
-    if (num(x.lodging) > cap && !x.lodgingReason.trim()) return md(d) + ' 상한 초과 사유를 입력해 주세요';
-    if (!x.lodgingReceipts.length && !f.keptFiles.length) return md(d) + ' 숙박 영수증을 첨부해 주세요';
-  }
+  for (const d of nights()) { const w = lodgWhy(f, d, md(d)); if (w) return w; }
   return '';
+}
+function lodgBox(f, d, pre) {
+  const x = f.days[d];
+  if (!x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
+  const cap = LODGING_TYPES[x.lodgingType]?.cap || 0, opts = Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']);
+  if (!pre) opts.push(['none', '숙박 안 함 · 직접 결제 안 함', '조합 제공 숙소, 법인카드 결제, 숙박하지 않음']);
+  return `<div class="field"><span>${pre ? '전일 숙박 — 숙박한 지역을 고르세요' : '숙박 — 숙박한 지역을 고르세요'}</span>${ch('lt:' + d, opts, 'two', x.lodgingType)}</div>
+    ${x.lodgingType && x.lodgingType !== 'none' ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원 · 부가세 포함)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="직접 결제한 금액"></label>
+      ${num(x.lodging) > cap ? `<label class="field"><span>상한 초과 사유 (성수기 등, 상한의 30%까지 · 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
+      ${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 첨부', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
+    ${x.lodgingType === 'none' ? '<div class="note">숙박비 없이 넘어가요. 회사(공단) 법인카드로 결제한 숙박비는 조합에 청구하는 비용이 아니에요.</div>' : ''}`;
 }
 function mealsScreen() {
   const f = S.f, inner = f.category === INNER, ds = days(S.trip.start_date, S.trip.end_date), legDays = new Set(f.legs.map(l => l.date));
-  const ns = new Set(nights());
-  return `<h2>${inner ? '숙박비를 입력해 주세요' : ns.size ? '식비와 숙박비를 입력해 주세요' : '식사 횟수를 선택해 주세요'}</h2>
-    <p class="sub">
-    ${ns.size ? '숙박비는 본인이 직접 결제한 경우에만 입력해 주세요.' : ''}</p>
+  const ns = new Set(nights()), pre = preOn(f);
+  if (pre && !f.days[preDate()]) f.days[preDate()] = emptyDay();
+  return `<h2>${inner ? '숙박비를 입력해 주세요' : ns.size || pre ? '식비와 숙박비를 입력해 주세요' : '식사 횟수를 선택해 주세요'}</h2>
+    <p class="sub">${ns.size || pre ? '숙박비는 본인이 직접 결제한 경우에만 입력해 주세요.' : ''}</p>
     ${inner ? '' : `<div class="note ok"><b>식비 지급 기준</b><br>식비는 1식당 8,400원으로 지급하며, 노동조합 또는 외부에서 식사를 제공받은 경우는 제외합니다. <span class="k">(사무규칙 제11조③, 여비규정 제8조⑦)</span><br>날짜별로 제공받지 않은 식사 횟수를 선택해 주세요.</div>`}
+    ${pre ? `<div class="day pre"><b>${md(preDate())} <span class="chip">전일 숙박</span></b>
+      <div class="note warn">담당자가 사유를 확인한 뒤 전일 숙박이 인정됩니다. 전일 숙박은 <b>숙박비만</b> 지급해요 (일비·식비 없음).</div>
+      ${lodgBox(f, preDate(), true)}</div>` : ''}
     ${ds.filter(d => legDays.has(d)).map(d => { const x = f.days[d];
-      if (ns.has(d) && !x.lodgingType && num(x.lodging) > 0) x.lodgingType = lodgingGuess(f, d);
-      const cap = LODGING_TYPES[x.lodgingType]?.cap || 0;
       return `<div class="day"><b>${md(d)}</b>
         ${inner ? '' : `<div class="field"><span>식사 횟수</span><div class="choices four">${Array.from({ length: RULES.MAX_MEALS + 1 }, (_, n) => `<button type="button" class="choice c" data-mealset="${d}" data-n="${n}" aria-pressed="${x.meals === n}">${n ? n + '끼' : '없음'}</button>`).join('')}</div></div>`}
-        ${ns.has(d) ? `<div class="field"><span>숙박비 — 직접 결제했다면 숙박한 지역을 고르세요</span>${ch('lt:' + d, Object.entries(LODGING_TYPES).map(([k, v]) => [k, v.label, '1박 상한 ' + v.cap.toLocaleString('ko-KR') + '원']), 'two', x.lodgingType)}</div>
-          ${x.lodgingType ? `<label class="field"><span>숙박비 (1박 상한 ${cap.toLocaleString('ko-KR')}원 · 부가세 포함)</span><input class="in r" data-lodg="${d}" inputmode="numeric" value="${esc(x.lodging)}" placeholder="직접 결제한 금액"></label>
-            ${num(x.lodging) > cap ? `<label class="field"><span>상한 초과 사유 (성수기 등, 상한의 30%까지 · 담당자 사전 보고 필요)</span><input class="in" data-lreason="${d}" value="${esc(x.lodgingReason)}" placeholder="예: 성수기 요금"></label>` : ''}
-            ${num(x.lodging) > 0 ? `${thumbs(x.lodgingReceipts, 'lr' + d)}${photoBtn('숙박 영수증 첨부', `data-lr="${d}"`, x.lodgingReceipts.length > 0)}` : ''}
-            <p class="hint" style="text-align:left">법인카드로 결제했거나 여러 명이 함께 묵고 본인이 결제하지 않았다면 고른 지역을 한 번 더 눌러 취소하세요.</p>` : `<p class="hint" style="text-align:left">회사(공단) 법인카드로 결제한 숙박비는 조합에 청구하는 비용이 아니에요. 조합 제공이거나 숙박하지 않았다면 고르지 않고 넘어가세요.</p>`}` : ''}
+        ${ns.has(d) ? lodgBox(f, d, false) : ''}
       </div>`; }).join('')}`;
 }
 const photoCount = f => (f.ab ? Object.values(f.ab.days).reduce((a, d) => a + d.receipts.length, 0) + f.ab.fares.reduce((a, x) => a + x.receipts.length, 0) : 0) + f.legs.reduce((a, l) => a + l.receipts.length, 0) + Object.values(f.days).reduce((a, d) => a + d.lodgingReceipts.length, 0) + f.keptFiles.length;
@@ -760,13 +833,13 @@ async function submit() {
     const rows = toRows(f);
     const receipts = [
       ...f.legs.flatMap((l, i) => l.receipts.filter(r => !r.kept).map((r, k) => ({ row: i, path: r.path, name: `${i + 1}구간 ${tl(l.transport)} ${l.transport === 'KTX' || l.transport === '버스' ? '승차권' : l.road === '고속도로' ? '통행료·하이패스' : l.road === '국도' ? '주유 영수증' : '영수증'}${l.receipts.length > 1 ? ' ' + (k + 1) : ''} (${md(l.date)}${f.legs.filter(x => sharedOk(x) && x.proofWith === i).map(x => ' · ' + md(x.date)).join('')}${f.legs.some(x => sharedOk(x) && x.proofWith === i) ? ' 함께' : ''})` }))),
-      ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
+      ...Object.entries(f.days).filter(([d]) => preOn(f) || d !== preDate()).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
     ].filter(r => !String(r.path).startsWith(S.trip.id));
     const proofs = f.legs.map((l, i) => l.proof && !l.proof.kept ? { row: i, path: l.proof.path, name: `${i + 1}구간 경로 캡처` } : null).filter(Boolean);
     const bases = [];   // 같은 구간 열차·버스 요금 화면은 이제 받지 않음 (서버가 찾음)
     const keep = [...f.keptFiles.map(x => x.path), ...f.legs.flatMap(l => l.receipts.filter(r => r.kept).map(r => r.path)), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path), ...f.legs.filter(l => l.baseProof?.kept).map(l => l.baseProof.path)];
     const r = await api('submit', { trip_id: S.trip.id, category: f.category, categoryEtc: f.categoryEtc, innerHours: f.innerHours, noDouble: f.noDouble === true,
-      fareReason: fareReasonOf(f), fareReasonDetail: f.fareReasonDetail || '', bases, branch: f.branch, bank: f.bank, account: f.account, holder: f.holder, rows, receipts, proofs, keep,
+      fareReason: fareReasonOf(f), fareReasonDetail: f.fareReasonDetail || '', preNightReason: preOn(f) ? f.preNight.reason.trim() : '', bases, branch: f.branch, bank: f.bank, account: f.account, holder: f.holder, rows, receipts, proofs, keep,
       keepRows: f.legs.flatMap((l, i) => l.receipts.filter(r => r.kept).map(r => ({ path: r.path, row: i }))) });
     dropDraft(S.trip.id);
     S.done = r; S.view = 'done';
@@ -825,6 +898,7 @@ $('scr').addEventListener('click', async e => {
     if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; if ((S.branches.find(b => b.name === S.setup.branch) || {}).region !== v) S.setup.branch = ''; } else if (k === 'branch') S.setup.branch = v; return render(); }
     const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/); let m2;
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
+    else if (k === 'carroad') { carIdx(f).forEach(i => { f.legs[i].road = v; if (v === '국도') f.legs[i].proofWith = null; }); saveDraft(); return render(); }
     else if ((m2 = k.match(/^road:(\d+)$/))) { f.legs[+m2[1]].road = v; saveDraft(); return render(); }
     else if ((m2 = k.match(/^bk:(\d+)$/))) { const l = f.legs[+m2[1]]; l.baseKind = v; l.baseAuto = false; if (v === '없음') { l.baseFare = ''; l.baseProof = null; } saveDraft(); return render(); }
     else if ((m2 = k.match(/^trans:(\d+)$/))) {   // 교통편: 첫 구간을 고르면 아직 안 고른 구간도 같게
@@ -835,7 +909,7 @@ $('scr').addEventListener('click', async e => {
       return;
     }
     else if ((m2 = k.match(/^abprov:(.+)$/))) { f.ab.days[m2[1]].prov = Number(v); saveDraft(); return render(); }
-    else if (lt) { const d = f.days[lt[1]]; d.lodgingType = d.lodgingType === v ? '' : v; if (d.lodgingType !== v) d.lodging = ''; }   // 한 번 더 누르면 선택 취소
+    else if (lt) { const d = f.days[lt[1]]; d.lodgingType = v; if (v === 'none') { d.lodging = ''; d.lodgingReason = ''; d.lodgingReceipts = []; } }
     else f[k] = v;
     saveDraft(); return render();
   }
@@ -887,7 +961,9 @@ $('scr').addEventListener('input', e => {
   }
   if (t.dataset.af != null) { const x = f.ab.fares[+t.dataset.af]; x[t.dataset.k] = t.dataset.k === 'krw' ? commas(t.value) : t.value; if (t.dataset.k === 'krw') t.value = x.krw; saveDraft(); return t.dataset.k === 'kind' ? render() : refresh(); }
   if (t.id === 'categoryEtc') f.categoryEtc = t.value;
+  if (t.id === 'carAll') { const c = carIdx(f); c.slice(1).forEach(i => { f.legs[i].proofWith = t.checked ? c[0] : null; }); saveDraft(); return render(); }
   if (/^share\d+$/.test(t.id)) { const i = +t.id.slice(5); const l = f.legs[i]; l.proofWith = t.checked ? shareSrc(i) : null; saveDraft(); return render(); }
+  if (t.id === 'preNight') { f.preNight.on = t.checked; if (t.checked) f.days[preDate()] ??= emptyDay(); saveDraft(); return render(); }
   if (t.id === 'noDouble') { f.noDouble = t.checked; saveDraft(); return refresh(); }
   if (t.id === 'fBranch') { const old = f.branch; f.branch = t.value; f.legs.forEach(l => { if (l.origin === old) l.origin = t.value; if (l.destination === old) l.destination = t.value; }); saveDraft(); return render(); }
   if (t.dataset.lf) { const l = f.legs[+t.dataset.i]; l[t.dataset.lf] = t.value; l.kakaoKm = null; l.baseKey = null; l.routeErr = ''; l.path = null; l.places = null; }
@@ -903,6 +979,7 @@ $('scr').addEventListener('input', e => {
   if (t.dataset.letc != null) { t.value = commas(t.value); f.legs[+t.dataset.letc].etc = t.value; }
   if (t.dataset.lbase != null) { t.value = commas(t.value); f.legs[+t.dataset.lbase].baseFare = t.value; }
   if (t.id === 'fareReasonDetail') f.fareReasonDetail = t.value;
+  if (t.id === 'preNightReason') f.preNight.reason = t.value;
   if (t.dataset.lreason) f.days[t.dataset.lreason].lodgingReason = t.value;
   if (t.dataset.lodg) {
     t.value = commas(t.value); const d = f.days[t.dataset.lodg];
