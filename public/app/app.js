@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140720';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140720';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140725';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140725';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -484,7 +484,7 @@ function carWhy(f) {
 function carScreen(f) {
   const c = carIdx(f), road = carRoad(f), all = carAll(f), rate = S.trip.fuelRate || 307, i0 = c[0];
   const legBox = i => { const l = f.legs[i], kk = l.kakaoKm;
-    return `<div class="cleg">${l.path && l.path.length > 1 ? `<div class="cmap">${mapSvg(l.path)}</div>` : ''}<div class="cbox"><span class="ctag">${carTag(f, i)}</span><b>${md(l.date)}</b><br>${esc(l.origin)}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination)}<br>
+    return `<div class="cleg">${l.path && l.path.length > 1 ? `<div class="cmap lmap" data-lmap="${i}" role="img" aria-label="길찾기 경로 지도"></div>` : ''}<div class="cbox"><span class="ctag">${carTag(f, i)}</span><b>${md(l.date)}</b><br>${esc(l.origin)}${l.waypoint ? ` → <span class="k">${esc(l.waypoint)}</span>` : ''} → ${esc(l.destination)}<br>
       <span class="k">${l.routeErr ? '경로를 찾지 못했어요 — 실제 거리를 넣어 주세요' : kk == null ? '경로를 찾는 중…' : `카카오 추천 경로 ${kk}km`} · 유류비 ${won(Math.round(num(l.km) * rate))}</span></div></div>
       ${ch('kmok' + i, [['맞아요', '이 거리로 청구'], ['달라요', '실제 거리 입력']], 'two', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
       ${l.routeErr || l.kmEdited ? `<label class="field"><span>${carTag(f, i)} 실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}
@@ -771,6 +771,7 @@ function render() {
   $('next').textContent = s.id === 'review' ? (S.busy ? '제출하는 중…' : '제출하기') : s.id === 'sign' ? '저장하기' : '다음';
   refresh();
   if ($('pad')) bindPad();
+  if (S.view === 'claim') document.querySelectorAll('[data-lmap]').forEach(el => drawMap(el, S.f.legs[+el.dataset.lmap].path));
   if ($('lmap') && S.view === 'claim') { const m = s.id.match(/^leg(\d+)$/); if (m) drawMap($('lmap'), S.f.legs[+m[1]].path); }
   if ($('err')) $('err').scrollIntoView({ block: 'center' });
 }
