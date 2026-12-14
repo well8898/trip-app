@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140732';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140732';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140742';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140742';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -250,8 +250,8 @@ function detailHtml() {
         ${qN ? `<button type="button" class="btn line" id="quick">사진으로 빠르게 확인 (${qN}건)</button>` : ''}
         <details class="menu"><summary class="btn line" role="button">더보기</summary><div class="pop">
           ${c.미제출 && !t.closed ? `<button type="button" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
-          <button type="button" id="xlsx">입금 목록 엑셀</button>
-          ${c.확인완료 ? `<button type="button" id="bulk">은행 대량이체 파일 (${c.확인완료}명)</button>` : ''}
+          ${c.확인완료 ? `<button type="button" id="bulk">입금 목록 엑셀 (확인완료 ${c.확인완료}명)</button>` : ''}
+          <button type="button" id="xlsx">청구 내역 엑셀 (항목별)</button>
           ${n - c.미제출 ? '<button type="button" id="zip">PDF 모두 받기</button>' : ''}
           <hr>
           ${t.closed ? '' : '<button type="button" id="addMem">대상자 추가</button><button type="button" id="editTrip">마감일 변경</button>'}
@@ -372,8 +372,7 @@ function payTab() {
   <section class="panel"><h2>지급할 청구 · ${unpaid.length}건 ${won(tot(unpaid))}원</h2>${head}
     ${unpaid.length ? `<div class="acts"><label class="k">지급일 <input class="in" type="date" id="payOn" value="${esc(S.payOn || today())}" style="max-width:170px"></label>
       <button type="button" class="btn sm" id="payDo" ${sel.length ? '' : 'disabled'}>고른 ${sel.length}건 지급완료 (${won(tot(sel))}원)</button>
-      <button type="button" class="btn line sm" id="payXlsx">고른 건 입금 목록 엑셀</button>
-      <button type="button" class="btn line sm" id="payBulk" ${sel.length ? '' : 'disabled'}>고른 건 은행 대량이체 파일</button></div>
+      <button type="button" class="btn line sm" id="payBulk" ${sel.length ? '' : 'disabled'}>고른 건 입금 목록 엑셀</button></div>
     <div class="scroll"><table><tr><th><input type="checkbox" id="payAll" ${sel.length === unpaid.length ? 'checked' : ''} aria-label="모두 고르기"></th><th>출장</th><th>이름</th><th>소속</th><th>계좌</th><th class="n">금액</th></tr>
       ${unpaid.map(c => `<tr><td><input type="checkbox" data-paysel="${c.id}" ${S.paySel.has(c.id) ? 'checked' : ''} aria-label="${esc(c.employees?.name)}"></td><td>${esc(c.trips.name)}</td><td>${esc(c.employees?.name)}<br><span class="k">${esc(c.emp_no)}</span></td>
         <td>${esc(c.branch)}</td><td class="k">${esc(c.bank)} ${esc(c.account)}<br>${esc(c.holder)}</td><td class="n">${won(c.totals?.total)}원</td></tr>`).join('')}</table></div>`
@@ -566,7 +565,7 @@ $('main').addEventListener('click', async e => {
   if (el.id === 'remind') return msgDialog('미제출자 알림 문구', remindMsg());
   if (el.id === 'xlsx') return downloadXlsx();
   if (el.id === 'bulk') return tripBulk();
-  if (el.id === 'payBulk') return bulkXls(S.pay.filter(c => !c.paid_on && S.paySel.has(c.id)).map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: c.trips?.purpose || c.trips?.name })), `대량이체_${today()}.xls`);
+  if (el.id === 'payBulk') return bulkXls(S.pay.filter(c => !c.paid_on && S.paySel.has(c.id)).map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: c.trips?.purpose || c.trips?.name })), `입금목록_${today()}.xls`);
   // 지급
   if (el.id === 'payDo') {
     const on = $('payOn').value, ids = [...S.paySel];
@@ -1095,7 +1094,7 @@ async function bulkXls(list, file) {
   aoa.slice(1).forEach((_, i) => { const a = ws[X.utils.encode_cell({ r: i + 1, c: 1 })]; if (a) { a.t = 's'; a.z = '@'; } });   // 계좌번호: 앞자리 0이 사라지지 않게 글자로
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Sheet1'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[], ...BULK_GUIDE.map(t => ['', t])]), 'Sheet2');
   X.writeFile(wb, file.replace(/[\\/:*?"<>|]/g, '_'), { bookType: 'biff8' });
-  toast(`${ok.length}명 ${won(ok.reduce((a, c) => a + Number(c.total), 0))}원 대량이체 파일을 만들었어요`);
+  toast(`${ok.length}명 ${won(ok.reduce((a, c) => a + Number(c.total), 0))}원 입금 목록을 만들었어요 (은행 대량이체 양식)`);
 }
 async function tripBulk() {
   const t = S.detail.trip;
@@ -1103,7 +1102,7 @@ async function tripBulk() {
   if (error) return toast(error.message);
   const unpaid = data.filter(c => !c.paid_on);
   if (data.length > unpaid.length && !confirm(`이미 지급한 ${data.length - unpaid.length}명은 빼고 만들어요.`)) return;
-  return bulkXls(unpaid.map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: t.purpose })), `${t.name}_대량이체.xls`);
+  return bulkXls(unpaid.map(c => ({ bank: c.bank, account: c.account, holder: c.holder, name: c.employees?.name, total: c.totals?.total, purpose: t.purpose })), `${t.name}_입금목록.xls`);
 }
 // 입금 목록 엑셀 · PDF 모두 받기
 async function downloadXlsx() {
@@ -1118,7 +1117,7 @@ async function downloadXlsx() {
   const ws = X.utils.json_to_sheet(rows);
   ws['!cols'] = [10, 8, 12, 9, 8, 18, 8, 9, 9, 9, 9, 8, 11].map(w => ({ wch: w }));
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '입금목록');
-  X.writeFile(wb, `${t.name}_입금목록.xlsx`.replace(/[\\/:*?"<>|]/g, '_'));
+  X.writeFile(wb, `${t.name}_청구내역.xlsx`.replace(/[\\/:*?"<>|]/g, '_'));
 }
 async function downloadZip() {
   const t = S.detail.trip;
