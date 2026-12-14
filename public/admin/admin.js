@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140430';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140430';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140528';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140528';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -586,7 +586,7 @@ function msgDialog(title, text) {
   $('dlgGo').onclick = () => { copy($('msgText').value, '복사했어요'); dlg.close(); };
 }
 // ── 담당자 수정: 구간·금액·사진을 직접 고치고 사유를 남김 (청구서 PDF를 다시 만들고 처리 기록에 남음) ──
-const T_NAME = { KTX: 'KTX·기차', 버스: '버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '동승', 도보: '도보' };
+const T_NAME = { KTX: 'KTX·기차', 버스: '버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '개인 차량 동승', 도보: '도보' };
 async function shrinkBlob(src, rotate = 0) {   // 사진을 긴 변 1100px JPEG로 (회전할 때도 씀)
   const bmp = await createImageBitmap(src);
   const k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);

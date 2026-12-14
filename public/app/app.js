@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck } from './rules.js?v=202612140430';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140430';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck } from './rules.js?v=202612140528';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140528';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -20,7 +20,7 @@ const days = (s, e) => { const out = []; for (let d = new Date(s + 'T00:00:00Z')
 const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2000); };
 
 const T_LABEL = { KTX: ['KTX·기차', '승차권·영수증 사진과 금액'], 버스: ['고속·시외버스', '승차권·영수증 사진과 금액'], 자차: ['자가용', '유류비 자동 계산 · 사유 선택'],
-  조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
+  조합차량: ['조합·법인 차량', '직접 운전하거나 함께 탄 경우 모두 · 운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['개인 차량 동승', '다른 직원의 개인 차에 함께 탐 · 운임 없음 (조합·법인 차량이면 그쪽을 선택)'], 도보: ['도보', '운임 없음'] };
 const tl = t => (T_LABEL[t] || [t])[0];
 const CAR_REASONS = [
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
@@ -553,7 +553,7 @@ function reviewScreen() {
       <div class="l"><span>구분</span><b>${esc(f.category)}${inner ? ' · ' + esc(f.innerHours) : ''}</b><button type="button" class="fix" data-go="cat">수정</button></div>
       <div class="l"><span>이동거리</span><b>${t.km}km</b></div>
       <div class="l"><span>운임</span><b>${won(t.fare)}</b><button type="button" class="fix" data-go="trans">수정</button></div>
-      <div class="l"><span>일비</span><b>${won(t.daily)}${p.unionCar ? ' (조합·법인 차량 탄 날 감액)' : ''}</b></div>
+      <div class="l"><span>일비</span><b>${won(t.daily)}${p.unionCar ? ' (조합·법인 차량 이용일 1만원 감액)' : ''}</b></div>
       ${inner ? '' : `<div class="l"><span>식비</span><b>${won(t.meal)}</b><button type="button" class="fix" data-go="meals">수정</button></div>`}
       <div class="l"><span>숙박비</span><b>${won(t.lodging)}</b></div>
       ${t.etc ? `<div class="l"><span>기타(통행료 등)</span><b>${won(t.etc)}</b></div>` : ''}
