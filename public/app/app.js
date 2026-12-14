@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140805';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140805';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140821';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140821';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -180,7 +180,7 @@ function abReviewScreen() {
     <div id="acctBox" hidden class="card">
       <label class="field"><span>은행</span><input class="in" id="f_bank" value="${esc(f.bank)}"></label>
       <label class="field"><span>계좌번호</span><input class="in" id="f_account" inputmode="numeric" value="${esc(f.account)}"></label>
-      <label class="field"><span>예금주</span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
+      <label class="field"><span>예금주 <small class="k">(본인 이름 계좌만 · 다르면 담당자가 확인해요)</small></span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
     <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>` : ''}
     <div class="note warn">제출한 내용은 담당자가 검토한 뒤 규정에 맞게 수정할 수 있어요. 수정되면 출장 목록에서 바뀐 내용과 사유를 볼 수 있어요.</div>`;
@@ -377,7 +377,7 @@ function setupScreens() {
       body: () => `<h2>여비를 받을 계좌를 적어 주세요</h2><p class="sub">저장해 두고 다음부터는 확인만 해요.</p>
         <label class="field"><span>은행</span><input class="in" id="s_bank" value="${esc(st.bank)}" autocomplete="off" placeholder="예: 농협"></label>
         <label class="field"><span>계좌번호 (숫자와 - 만)</span><input class="in" id="s_account" inputmode="numeric" value="${esc(st.account)}" placeholder="예: 302-1234-5678-91"></label>
-        <label class="field"><span>예금주</span><input class="in" id="s_holder" value="${esc(st.holder)}"></label>` },
+        <label class="field"><span>예금주 <small class="k">(본인 이름 계좌만 · 다르면 담당자가 확인해요)</small></span><input class="in" id="s_holder" value="${esc(st.holder)}"></label>` },
     { id: 'sign', t: '내 정보', ok: () => st.drawn || (st.keepSig && S.me.hasSignature),
       body: () => `<h2>서명을 해 주세요</h2><p class="sub">청구서 (서 명) 칸에 들어가요. 한 번 저장하면 계속 써요.</p>
         ${S.me.hasSignature && st.keepSig ? `<div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="저장된 서명">` : ''}<span>저장된 서명을 써요 <button type="button" class="fix" id="newSig">새로 하기</button></span></div>`
@@ -642,7 +642,7 @@ function reviewScreen() {
     <div id="acctBox" hidden class="card">
       <label class="field"><span>은행</span><input class="in" id="f_bank" value="${esc(f.bank)}"></label>
       <label class="field"><span>계좌번호</span><input class="in" id="f_account" inputmode="numeric" value="${esc(f.account)}"></label>
-      <label class="field"><span>예금주</span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
+      <label class="field"><span>예금주 <small class="k">(본인 이름 계좌만 · 다르면 담당자가 확인해요)</small></span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
     <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
     <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>
