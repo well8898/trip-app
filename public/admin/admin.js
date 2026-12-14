@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140324';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140324';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140352';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140352';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -217,8 +217,8 @@ function detailHtml() {
     <div class="prog" aria-hidden="true"><i style="width:${pc('확인완료')};background:var(--ok)"></i><i style="width:${pc('보완요청')};background:var(--bad)"></i><i style="width:${pc('제출')};background:var(--navy)"></i></div>
     <div class="legend"><span style="--c:var(--ok)">확인완료 ${c.확인완료}</span><span style="--c:var(--bad)">보완요청 ${c.보완요청}</span><span style="--c:var(--navy)">확인 대기 ${c.제출}</span><span style="--c:var(--line)">미제출 ${c.미제출}</span><span>청구 합계 ${won(total)}원</span></div>
     <div class="acts">
-      ${clean.length ? `<button type="button" class="btn sm" id="okClean">바로 확인 가능 ${clean.length}건 확인완료</button>` : ''}
-      ${c.제출 > clean.length ? `<button type="button" class="btn line sm" id="okAll">확인 대기 ${c.제출}건 모두 확인완료</button>` : ''}
+      ${c.제출 ? `<button type="button" class="btn sm" id="rvStart">확인 대기 ${c.제출}건 검토 시작</button>` : ''}
+      ${clean.length ? `<button type="button" class="btn line sm" id="quick">사진으로 빠르게 확인 (${clean.length}건)</button>` : ''}
       ${c.미제출 && !t.closed ? `<button type="button" class="btn line sm" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
       <button type="button" class="btn line sm" id="xlsx">입금 목록 엑셀</button>
       ${n - c.미제출 ? '<button type="button" class="btn line sm" id="zip">PDF 모두 받기</button>' : ''}
@@ -229,15 +229,15 @@ function detailHtml() {
     <div class="acts">${['전체', '확인 필요', '미제출', '제출', '보완요청', '확인완료'].map(x => `<button type="button" class="chipb" data-pf="${x}" aria-pressed="${F === x}">${x === '제출' ? '확인 대기' : x}${x === '확인 필요' ? ' ' + people.filter(p => need(p) === 0).length : ''}</button>`).join('')}</div>
     <div class="scroll"><table><tr><th>이름</th><th>소속</th><th class="n">청구액</th><th>상태</th><th>처리</th></tr>
       ${shown.map(p => { const cl = p.claim;
-        return `<tr><td><b>${esc(p.name)}</b><br><span class="k">${esc(p.emp_no)}${p.activated ? '' : ' · 앱 미가입'}</span></td>
+        return `<tr><td>${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<br><span class="k">${esc(p.emp_no)}${p.activated ? '' : ' · 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
           <td class="n">${cl ? won(cl.totals?.total) + '원' : '-'}</td>
-          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' ? (blocking(flagsOf(p)).length ? '' : ' <span class="badge b-ok">바로 확인 가능</span>') + (flagsOf(p).length ? '<br>' + flagsOf(p).map(x => `<span class="badge ${String(x).startsWith('참고:') ? 'b-mute' : 'b-due'}">${esc(x)}</span>`).join(' ') : '') : (lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : '')}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
+          <td>${cl ? `<span class="badge ${STATUS[cl.status]}">${esc(cl.status === '제출' ? '확인 대기' : cl.status)}</span>${cl.status === '제출' && cl.need?.length ? ` <span class="badge ${cl.need.every(j => cl.checks?.[j]) ? 'b-ok' : 'b-mute'}">구간 확인 ${cl.need.filter(j => cl.checks?.[j]).length}/${cl.need.length}</span>` : ''}${cl.status === '제출' ? (blocking(flagsOf(p)).length ? '' : ' <span class="badge b-ok">바로 확인 가능</span>') + (flagsOf(p).length ? '<br>' + flagsOf(p).map(x => `<span class="badge ${String(x).startsWith('참고:') ? 'b-mute' : 'b-due'}">${esc(x)}</span>`).join(' ') : '') : (lateOf(cl, dl) ? ' <span class="badge b-due">기한 후 제출</span>' : '')}${cl.status === '보완요청' ? `<br><span class="k">${esc(cl.fix_memo)}</span>` : ''}
             ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
             <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
           <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
             ${carBox(cl, p.name)}
-            ${cl.status === '제출' && !carWait(cl) ? `<button type="button" class="lk2" data-ok="${cl.id}">확인완료</button>` : ''}
+            ${cl.status === '제출' ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>검토</b></button>` : ''}
             ${['제출', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2 bad" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''}
             ${cl.status === '보완요청' ? `<button type="button" class="lk2" data-notify="${esc(p.emp_no)}">알림 문구</button>` : ''}
             ${['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : ''}
@@ -440,33 +440,15 @@ $('main').addEventListener('click', async e => {
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
   if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
-  if (el.dataset.car) {
-    const actual = el.dataset.car === 'actual';
-    if (!confirm(`${el.dataset.name} 님 자가용 운임을 ${actual ? '실비' : '같은 구간 열차·버스 요금'}(${won(Number(el.dataset.amt))}원)으로 지급할까요?\n운임이 바뀌고 청구서 PDF를 다시 만들어요.`)) return;
-    const w = window.open('', '_blank');
-    const r = await run(() => api('admin.car_decision', { claim_id: el.dataset.cid, decision: el.dataset.car }), actual ? '실비 지급으로 바꾸고 PDF를 다시 만들었어요' : '열차·버스 요금으로 바꾸고 PDF를 다시 만들었어요');
-    if (r?.pdf && w) w.location = r.pdf; else w?.close();
-    return reload();
-  }
-  if (el.dataset.ok) { await run(() => api('admin.set_status', { claim_id: el.dataset.ok, status: '확인완료' }), '확인완료'); return reload(); }
+  if (el.dataset.car) { if (await carDecide(el.dataset.cid, el.dataset.car, el.dataset.name, el.dataset.amt)) reload(); return; }
+  if (el.dataset.rv) return openReview(el.dataset.rv);
+  if (el.id === 'rvStart') { const q = rvQueue(); return q.length ? openReview(q[0]) : null; }
+  if (el.id === 'quick') return openQuick();
   if (el.dataset.undo) { await run(() => api('admin.set_status', { claim_id: el.dataset.undo, status: '제출' }), '확인 대기로 되돌렸어요'); return reload(); }
-  if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name);
+  if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name, d.people.find(x => x.claim?.id === el.dataset.fix)?.claim?.rows);
   if (el.dataset.edit) return editDialog(el.dataset.edit, el.dataset.name);
   if (el.dataset.notify) { const p = d.people.find(x => x.emp_no === el.dataset.notify); return msgDialog('보완요청 알림 문구', fixMsg(p)); }
   if (el.dataset.rm) { if (!confirm(`${el.dataset.name} 님을 이 출장 대상자에서 제외할까요?`)) return; await run(() => api('admin.remove_member', { trip_id: d.trip.id, emp_no: el.dataset.rm }), '제외했어요'); return reload(); }
-  if (el.id === 'okClean') {
-    const dl = d.trip.deadline || addDays(d.trip.end_date, 14);
-    const list = d.people.filter(p => p.claim?.status === '제출' && !blocking(p.claim.flags).length && !lateOf(p.claim, dl));
-    if (!confirm(`자동 검토에서 걸린 것이 없는 ${list.length}건을 확인완료로 바꿀까요?\n${list.map(p => p.name).join(', ')}`)) return;
-    for (const p of list) await run(() => api('admin.set_status', { claim_id: p.claim.id, status: '확인완료' }));
-    toast(`${list.length}건 확인완료`); return reload();
-  }
-  if (el.id === 'okAll') {
-    const ids = d.people.filter(p => p.claim?.status === '제출').map(p => p.claim.id);
-    if (!confirm(`확인 대기 ${ids.length}건을 모두 확인완료로 바꿀까요? PDF를 먼저 살펴봤는지 확인하세요.`)) return;
-    for (const id of ids) await run(() => api('admin.set_status', { claim_id: id, status: '확인완료' }));
-    toast(`${ids.length}건 확인완료`); return reload();
-  }
   if (el.id === 'remind') return msgDialog('미제출자 알림 문구', remindMsg());
   if (el.id === 'xlsx') return downloadXlsx();
   // 지급
@@ -598,21 +580,6 @@ function msgDialog(title, text) {
   dlg.showModal(); $('dlgX').onclick = () => dlg.close();
   $('dlgGo').onclick = () => { copy($('msgText').value, '복사했어요'); dlg.close(); };
 }
-function fixDialog(id, name) {
-  const dlg = $('dlg');
-  dlg.innerHTML = `<h3>${esc(name)} 님에게 보완요청</h3><label class="field"><span>무엇을 고쳐야 하나요? (직원 앱에 그대로 보여요)</span><textarea class="in" id="fixMemo" placeholder="예: 10/16 통행료 영수증을 올려 주세요"></textarea></label>
-    <div class="acts" style="margin-top:12px"><button type="button" class="btn bad" id="fixGo">보완요청 보내기</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
-  dlg.showModal(); $('fixMemo').focus();
-  $('dlgX').onclick = () => dlg.close();
-  $('fixGo').onclick = async () => {
-    const m = $('fixMemo').value.trim(); if (!m) return toast('내용을 적어 주세요.');
-    if (await run(() => api('admin.set_status', { claim_id: id, status: '보완요청', memo: m }))) {
-      await reload();
-      const p = S.detail.people.find(x => x.claim?.id === id);
-      if (p) msgDialog('보완요청을 보냈어요 — 알림 문구', fixMsg(p)); else dlg.close();
-    }
-  };
-}
 // ── 담당자 수정: 구간·금액·사진을 직접 고치고 사유를 남김 (청구서 PDF를 다시 만들고 처리 기록에 남음) ──
 const T_NAME = { KTX: 'KTX·기차', 버스: '버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '동승', 도보: '도보' };
 async function shrinkBlob(src, rotate = 0) {   // 사진을 긴 변 1100px JPEG로 (회전할 때도 씀)
@@ -700,6 +667,202 @@ async function editDialog(id, name) {
     }
   };
 }
+
+// ══ 검토 창: 청구 1건을 구간별 증빙 사진과 나란히 보고 확인 (구간 확인은 필수) ══
+const RV = { queue: [], c: null, row: 0, pic: 0, rot: 0, zoom: 1, quick: null };
+const rvRoot = () => $('rvRoot') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'rvRoot' }));
+const legName = r => (r.transport === '자차' ? '자가용' + (r.road ? ` · ${r.road === '고속도로' ? '하이패스' : '주유'}` : '') : T_NAME[r.transport] || r.transport || '이동 없음');
+const legFare = r => (r.transport === '자차' ? r.carFare ?? r.fare : r.fare) || 0;
+const rowFiles = (c, i) => c.files.filter(f => f.row_index === i);
+function rowHints(c, i) {
+  const r = c.rows[i], h = [];
+  if (r.transport === 'KTX' || r.transport === '버스') h.push(`승차권·영수증 금액이 운임 ${won(r.fare)}원과 같은지, 날짜(${md(r.date)})·구간이 맞는지`);
+  if (r.transport === '자차' && r.road === '고속도로') h.push(r.proofWith != null ? `${r.proofWith + 1}번 구간 사진에 이 구간 하이패스 내역도 함께 있는지` : `하이패스·통행영수증이 ${md(r.date)} ${r.origin} → ${r.destination} 구간인지`);
+  if (r.transport === '자차' && r.road === '국도') h.push('주유 영수증 날짜·주유소가 출장일·이동 경로와 맞는지 (주유 영수증은 다른 구간에 있을 수 있어요)');
+  if (c.files.some(f => f.kind === 'route' && f.row_index === i)) h.push(`길찾기 거리와 달라 올린 경로 증빙(네비 캡처)의 거리가 청구 거리 ${r.km}km와 맞는지`);
+  if (c.files.some(f => f.kind === 'base' && f.row_index === i)) h.push(`직원이 넣은 같은 구간 ${r.baseKind || '열차·버스'} 요금 ${won(r.baseFare)}원이 캡처 화면과 같은지`);
+  if (Number(r.etc) > 0) h.push(`통행료·주차비 영수증 합계가 ${won(r.etc)}원인지`);
+  if (Number(r.lodging) > 0) h.push(`숙박 영수증 금액 ${won(r.lodging)}원과 숙박일(${md(r.date)})이 맞는지${r.lodgingReason ? ` · 상한 초과 사유: ${esc(r.lodgingReason)}` : ''}`);
+  if (r.abroadFare) h.push(`영수증 금액이 ${won(r.fare || r.etc)}원인지`);
+  return h;
+}
+function rvPics(c, i) {   // 이 구간 사진 + (함께 증빙한 앞 구간 사진) + 구간 미지정 사진
+  const r = c.rows[i], own = rowFiles(c, i);
+  const shared = r.proofWith != null ? rowFiles(c, r.proofWith).map(f => ({ ...f, cap: `${r.proofWith + 1}번 구간 사진 (함께 증빙)` })) : [];
+  const fuel = r.road === '국도' && !own.length ? c.rows.flatMap((x, j) => (j !== i && x.road === '국도' ? rowFiles(c, j).map(f => ({ ...f, cap: `${j + 1}번 구간 주유 영수증` })) : [])) : [];
+  const loose = c.files.filter(f => f.row_index == null).map(f => ({ ...f, cap: '구간 미지정 · ' + f.name }));
+  const lab = f => f.kind === 'route' ? '경로 증빙' : f.kind === 'base' ? '기준 요금 화면' : f.name;
+  return [...own.map(f => ({ ...f, cap: `${i + 1}번 구간 · ${lab(f)}` })), ...shared, ...fuel, ...loose];
+}
+const rvLeft = c => c.need.filter(i => !c.checks[i]);
+const rvCar = c => (c.flags || []).includes('자가용 실비 · 사유 판단');
+function rvHtml() {
+  const c = RV.c, open = c.status === '제출', i = RV.row, r = c.rows[i], pics = rvPics(c, i), p = pics[RV.pic] || null;
+  const pos = RV.queue.indexOf(c.id), t = c.totals || {}, left = rvLeft(c), car = rvCar(c);
+  const flags = (c.flags || []).map(x => `<span class="badge ${String(x).startsWith('참고:') ? 'b-mute' : 'b-due'}">${esc(x)}</span>`).join(' ');
+  const chk = j => !c.need.includes(j) ? '<span class="chk auto">증빙 없음</span>' : c.checks[j] ? '<span class="chk done">✓ 확인</span>' : '<span class="chk todo">○ 미확인</span>';
+  const leg = (x, j) => `<tr data-rvrow="${j}" class="${j === i ? 'sel' : ''}"><td>${j + 1}</td><td>${md(x.date)}</td>
+    <td>${esc(x.origin)}${x.waypoint ? ` → ${esc(x.waypoint)}` : ''}${x.origin !== x.destination || x.waypoint ? ` → ${esc(x.destination)}` : ''}<br><span class="k">${esc(legName(x))}${x.km ? ` · ${x.km}km` : ''}${Number(x.lodging) > 0 ? ` · 숙박 ${won(x.lodging)}원` : ''}${Number(x.etc) > 0 ? ` · 기타 ${won(x.etc)}원` : ''}</span></td>
+    <td class="n">${legFare(x) ? won(legFare(x)) + '원' : '-'}</td><td>${chk(j)}</td></tr>`;
+  const done = !!c.checks[i], need = c.need.includes(i);
+  return `<div class="rvdim" data-rvclose="1"></div><aside class="drawer" role="dialog" aria-label="청구 검토">
+    <div class="dh"><h2>${esc(c.name)} <span class="k">${esc(c.emp_no)}</span></h2><span class="meta">${esc(c.branch || '')} · ${esc(c.category || '')} · <b>${won(t.total)}원</b></span>
+      <span class="badge ${STATUS[c.status]}">${c.status === '제출' ? '확인 대기' : esc(c.status)}</span>
+      <span class="nav">${pos >= 0 ? `확인 대기 ${RV.queue.length}건 중 ${pos + 1}번째 <button type="button" class="btn line sm" data-rvgo="-1" ${pos <= 0 ? 'disabled' : ''}>‹ 이전</button><button type="button" class="btn line sm" data-rvgo="1" ${pos >= RV.queue.length - 1 ? 'disabled' : ''}>다음 ›</button>` : ''}
+        <button type="button" class="btn ghost sm" data-rvclose="1" aria-label="닫기">✕</button></span>
+      ${flags ? `<div style="flex-basis:100%">${flags}</div>` : ''}</div>
+    <div class="dbody">
+      <div class="rcard"><h3>구간 <span class="k">· 누르면 오른쪽에 그 구간 증빙이 나와요</span></h3>
+        <div class="scroll"><table class="legs"><tr><th>#</th><th>날짜</th><th>구간</th><th class="n">운임</th><th>증빙</th></tr>${c.rows.map(leg).join('')}</table></div>
+        ${carBox(c, c.name)}
+        <div class="sum"><div>운임<b>${won(t.fare)}</b></div><div>일비<b>${won(t.daily)}</b></div><div>식비<b>${won(t.meal)}</b></div><div>숙박<b>${won(t.lodging)}</b></div><div>기타<b>${won(t.etc)}</b></div><div class="tot">합계<b>${won(t.total)}</b></div></div>
+        ${c.fare_reason ? `<div class="k">자가용 사유: ${esc(c.fare_reason)}${c.fare_reason_detail ? ' — ' + esc(c.fare_reason_detail) : ''}</div>` : ''}
+        ${c.notes ? `<div class="k">${esc(c.notes).replace(/\n/g, '<br>')}</div>` : ''}
+        ${c.fix_memo ? `<div class="note bad">보완요청: ${esc(c.fix_memo)}</div>` : ''}
+        <details class="k"><summary>처리 기록</summary>${(c.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}`).join('<br>')}</details>
+      </div>
+      <div class="rcard"><h3>${i + 1}번 구간 증빙 · ${md(r.date)} ${esc(r.origin)} → ${esc(r.destination)}</h3>
+        <div class="viewer">${p ? `<img src="${esc(p.url)}" alt="${esc(p.cap)}" style="transform:rotate(${RV.rot}deg) scale(${RV.zoom})">
+          <div class="vtools"><button type="button" data-rvz="1">확대</button><button type="button" data-rvz="-1">축소</button><button type="button" data-rvrot="1">↻ 회전</button><a href="${esc(p.url)}" target="_blank" rel="noopener">원본</a></div>
+          <div class="vcap">${esc(p.cap)}</div>` : `<div class="empty">${c.archived ? '마감하면서 원본 사진을 정리했어요. 증빙은 PDF에서 보세요.' : need ? '이 구간에 올린 사진이 없어요.' : '이 구간은 확인할 증빙이 없어요.'}</div>`}</div>
+        ${need ? `<button type="button" class="bigchk ${done ? 'on' : ''}" data-rvchk="${i}" ${open ? '' : 'disabled'}><span class="box">${done ? '✓' : ''}</span>${done ? '이 구간 증빙을 확인했어요' : '이 구간 증빙을 확인했어요 (누르면 체크)'}</button>` : ''}
+        ${pics.length > 1 ? `<div class="thumbs">${pics.map((f, k) => `<button type="button" data-rvpic="${k}" aria-pressed="${k === RV.pic}" title="${esc(f.cap)}"><img src="${esc(f.url)}" alt="${esc(f.cap)}"></button>`).join('')}</div>` : ''}
+        ${rowHints(c, i).length ? `<div class="hint"><b>확인할 것</b><ul>${rowHints(c, i).map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+        ${r.km ? '<div class="k">경로 지도는 청구서 PDF에 들어 있어요.</div>' : ''}
+      </div>
+    </div>
+    <div class="dfoot">
+      ${open || c.status === '확인완료' ? `<button type="button" class="btn line sm" style="color:var(--bad)" data-rvfix="1">보완요청</button>` : ''}
+      ${!c.archived && !c.paid_on && c.status !== '마감' ? '<button type="button" class="btn line sm" data-rvedit="1">내용 수정</button>' : ''}
+      ${c.pdf ? `<a class="btn line sm" href="${esc(c.pdf)}" target="_blank" rel="noopener">PDF 보기</a>` : ''}
+      <span class="grow">${open ? `${c.need.length ? `구간 확인 ${c.need.length - left.length}/${c.need.length}` : '확인할 구간 증빙 없음'}${car ? ' · <b>자가용 판단 필요</b>' : ''}${left.length ? ` · 남은 구간 ${left.map(x => x + 1).join(', ')}번` : ''}` : c.status === '보완요청' ? '보완요청 보냄 · 직원이 고쳐서 다시 내면 확인 대기로 돌아와요' : '처리됨'}</span>
+      ${open ? `<button type="button" class="btn" data-rvok="1" ${left.length || car ? 'disabled' : ''}>확인완료${RV.queue.length > 1 ? ' 후 다음 사람 →' : ''}</button>` : ''}
+    </div></aside>`;
+}
+function rvDraw() { if (!RV.c && RV.quick) return qDraw(); rvRoot().innerHTML = RV.c ? rvHtml() : ''; document.body.style.overflow = RV.c || RV.quick ? 'hidden' : ''; }
+async function rvLoad(id) {
+  const r = await run(() => api('admin.review', { claim_id: id })); if (!r?.claims?.[0]) return false;
+  const c = r.claims[0], first = c.need.find(j => !c.checks[j]);
+  Object.assign(RV, { c, row: first ?? c.need[0] ?? 0, pic: 0, rot: 0, zoom: 1 }); rvDraw(); return true;
+}
+function rvQueue() { return (S.detail?.people || []).filter(p => p.claim?.status === '제출').map(p => p.claim.id); }
+async function openReview(id) { RV.queue = rvQueue(); RV.quick = null; await rvLoad(id); }
+async function rvNext(doneId) {   // 처리한 사람은 줄에서 빼고 다음 사람으로
+  const k = RV.queue.indexOf(doneId); RV.queue = RV.queue.filter(x => x !== doneId);
+  const next = RV.queue[Math.min(Math.max(k, 0), RV.queue.length - 1)];
+  reload();
+  if (next) return rvLoad(next);
+  RV.c = null; rvDraw(); toast('확인 대기 청구를 모두 처리했어요');
+}
+function rvClose() { RV.c = null; RV.quick = null; rvDraw(); reload(); }
+async function carDecide(cid, decision, name, amt) {
+  const actual = decision === 'actual';
+  if (!confirm(`${name} 님 자가용 운임을 ${actual ? '실비' : '같은 구간 열차·버스 요금'}(${won(Number(amt))}원)으로 지급할까요?\n운임이 바뀌고 청구서 PDF를 다시 만들어요.`)) return null;
+  return run(() => api('admin.car_decision', { claim_id: cid, decision }), actual ? '실비 지급으로 바꾸고 PDF를 다시 만들었어요' : '열차·버스 요금으로 바꾸고 PDF를 다시 만들었어요');
+}
+// ── 보완요청: 구간·사유를 눌러 문장을 만들고 보냄 ──
+const FIX_REASONS = ['영수증 사진이 흐려요', '승차권·영수증이 없어요', '갈 때 하이패스 내역이 없어요', '올 때 하이패스 내역이 없어요', '주유 영수증이 없어요', '금액이 영수증과 달라요', '날짜가 출장일과 달라요', '숙박 영수증이 없어요'];
+function fixDialog(id, name, rows = null, after = null) {
+  const dlg = $('dlg'), pick = { rows: new Set(), why: new Set() };
+  const memo = () => {
+    const where = [...pick.rows].sort((a, b) => a - b).map(j => `${j + 1}번 구간(${md(rows[j].date)} ${rows[j].origin}→${rows[j].destination})`).join(', ');
+    const why = [...pick.why].join(', ');
+    return [where, why].filter(Boolean).join(': ') + (why ? '. 고쳐서 다시 제출해 주세요.' : '');
+  };
+  dlg.innerHTML = `<h3>${esc(name)} 님에게 보완요청</h3>
+    ${rows?.length ? `<div class="field"><span>어느 구간인가요?</span><div class="chips">${rows.map((r, j) => `<button type="button" data-fr="${j}" aria-pressed="false">${j + 1}. ${md(r.date)} ${esc(r.origin)}→${esc(r.destination)}</button>`).join('')}</div></div>` : ''}
+    <div class="field"><span>무엇이 문제인가요?</span><div class="chips">${FIX_REASONS.map(x => `<button type="button" data-fw="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join('')}</div></div>
+    <label class="field"><span>직원에게 보낼 내용 (직원 앱에 그대로 보여요 · 직접 고쳐도 돼요)</span><textarea class="in" id="fixMemo" placeholder="예: 10/16 통행료 영수증을 올려 주세요"></textarea></label>
+    <div class="acts" style="margin-top:12px"><button type="button" class="btn bad" id="fixGo">보완요청 보내기${after ? ' (다음 사람으로)' : ''}</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
+  dlg.showModal();
+  let typed = false;
+  dlg.oninput = e => { if (e.target.id === 'fixMemo') typed = true; };
+  dlg.onclose = () => { dlg.onclick = dlg.oninput = dlg.onclose = null; };
+  dlg.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.fr != null || b.dataset.fw != null) {
+      const set = b.dataset.fr != null ? pick.rows : pick.why, v = b.dataset.fr != null ? +b.dataset.fr : b.dataset.fw;
+      set.has(v) ? set.delete(v) : set.add(v); b.setAttribute('aria-pressed', set.has(v));
+      if (!typed) $('fixMemo').value = memo();
+      return;
+    }
+    if (b.id === 'dlgX') return dlg.close();
+    if (b.id === 'fixGo') {
+      const m = $('fixMemo').value.trim(); if (!m) return toast('내용을 적거나 사유를 눌러 주세요.');
+      b.disabled = true;
+      const ok = await run(() => api('admin.set_status', { claim_id: id, status: '보완요청', memo: m }));
+      b.disabled = false; if (!ok) return;
+      const t = S.detail.trip;
+      await copy(`[출장 여비 보완요청]\n${name} 님, '${t.name}' 여비 청구에 보완요청이 있어요.\n내용: ${m}\n\n앱에서 고쳐서 다시 제출해 주세요: ${appUrl()}`, '보완요청을 보냈어요 · 직원에게 보낼 알림 문구를 복사했어요');
+      dlg.close();
+      if (after) after(); else reload();
+    }
+  };
+}
+// ── 사진으로 빠르게 확인: 자동 검토에 걸린 것이 없는 청구를 카드로 훑어보고 확인완료 ──
+async function openQuick() {
+  const d = S.detail, dl = d.trip.deadline || addDays(d.trip.end_date, 14);
+  const ids = d.people.filter(p => p.claim?.status === '제출' && !blocking(p.claim.flags).length && !lateOf(p.claim, dl)).map(p => p.claim.id);
+  if (!ids.length) return toast('바로 확인 가능한 청구가 없어요.');
+  const r = await run(() => api('admin.review', { claim_ids: ids.slice(0, 40) })); if (!r) return;
+  RV.c = null; RV.quick = { list: r.claims, done: new Set() }; qDraw();
+}
+function qDraw() {
+  const Q = RV.quick; if (!Q) return rvDraw();
+  const left = Q.list.filter(c => !Q.done.has(c.id));
+  const card = c => { const pics = c.files.slice(0, 3), t = c.totals || {}, done = Q.done.has(c.id);
+    const kinds = [...new Set(c.rows.filter(x => x.transport).map(legName))].join(', ') || '이동 없음';
+    return `<div class="fcard ${done ? 'done' : ''}"><div class="top"><span>${esc(c.name)} · ${esc(c.branch || '')}</span><span>${won(t.total)}원</span></div>
+      <div class="k">${esc(kinds)} · 사진 ${c.files.length}장</div>
+      <div class="ph">${pics.length ? pics.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name)}"><img src="${esc(f.url)}" alt="${esc(f.name)}"></a>`).join('') : '<div class="none">증빙 사진 없음</div>'}</div>
+      <div class="acts">${done ? '<span class="chk done">✓ 확인완료</span>' : `<button type="button" class="btn sm" data-qok="${c.id}">✓ 확인완료</button><button type="button" class="btn line sm" data-qmore="${c.id}">자세히</button><button type="button" class="btn line sm" style="color:var(--bad)" data-qfix="${c.id}">보완요청</button>`}</div></div>`; };
+  rvRoot().innerHTML = `<div class="rvdim" data-rvclose="1"></div><aside class="drawer" role="dialog" aria-label="사진으로 빠르게 확인">
+    <div class="dh"><h2>사진으로 빠르게 확인</h2><span class="meta">바로 확인 가능 ${Q.list.length}건 · 사진과 금액만 보고 확인완료 · 이상하면 [자세히]</span>
+      <span class="nav">${left.length ? `<button type="button" class="btn sm" data-qall="1">남은 ${left.length}건 모두 확인완료</button>` : ''}<button type="button" class="btn ghost sm" data-rvclose="1" aria-label="닫기">✕</button></span></div>
+    <div class="dbody one"><div class="flipgrid">${Q.list.map(card).join('')}</div></div><div></div></aside>`;
+  document.body.style.overflow = 'hidden';
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-rvclose],[data-rvrow],[data-rvpic],[data-rvz],[data-rvrot],[data-rvchk],[data-rvgo],[data-rvok],[data-rvfix],[data-rvedit],#rvRoot [data-car],[data-qok],[data-qmore],[data-qfix],[data-qall]');
+  if (!b || !$('rvRoot')?.contains(b)) return;
+  const c = RV.c, ds = b.dataset;
+  if (ds.rvclose) return RV.c && RV.quick ? (RV.c = null, qDraw()) : rvClose();
+  if (ds.rvrow != null) { Object.assign(RV, { row: +ds.rvrow, pic: 0, rot: 0, zoom: 1 }); return rvDraw(); }
+  if (ds.rvpic != null) { Object.assign(RV, { pic: +ds.rvpic, rot: 0, zoom: 1 }); return rvDraw(); }
+  if (ds.rvz) { RV.zoom = Math.min(3, Math.max(1, RV.zoom + 0.5 * ds.rvz)); return rvDraw(); }
+  if (ds.rvrot) { RV.rot = (RV.rot + 90) % 360; return rvDraw(); }
+  if (ds.rvgo) return rvLoad(RV.queue[RV.queue.indexOf(c.id) + Number(ds.rvgo)]);
+  if (ds.rvchk != null) {
+    const j = +ds.rvchk, on = !c.checks[j];
+    const r = await run(() => api('admin.check_row', { claim_id: c.id, row: j, on })); if (!r) return;
+    c.checks = r.checks;
+    if (on) { const nx = c.need.find(x => !c.checks[x]); if (nx != null) Object.assign(RV, { row: nx, pic: 0, rot: 0, zoom: 1 }); }
+    return rvDraw();
+  }
+  if (ds.car) { const r = await carDecide(ds.cid, ds.car, ds.name, ds.amt); if (r) { const keep = RV.row; await rvLoad(c.id); RV.row = keep; rvDraw(); } return; }
+  if (ds.rvok) {
+    b.disabled = true;
+    const r = await run(() => api('admin.set_status', { claim_id: c.id, status: '확인완료' }), `${c.name} 님 확인완료`);
+    b.disabled = false; if (!r) return;
+    if (RV.quick) { RV.quick.done.add(c.id); RV.c = null; reload(); return qDraw(); }
+    return rvNext(c.id);
+  }
+  if (ds.rvfix) return fixDialog(c.id, c.name, c.rows, () => (RV.quick ? (RV.quick.list = RV.quick.list.filter(x => x.id !== c.id), RV.c = null, reload(), qDraw()) : rvNext(c.id)));
+  if (ds.rvedit) { const id = c.id; await editDialog(id, c.name); $('dlg').addEventListener('close', () => rvLoad(id), { once: true }); return; }
+  // 빠른 확인
+  const Q = RV.quick; if (!Q) return;
+  const qc = id => Q.list.find(x => x.id === id);
+  if (ds.qok) { const r = await run(() => api('admin.set_status', { claim_id: ds.qok, status: '확인완료', quick: true }), `${qc(ds.qok).name} 님 확인완료`); if (r) { Q.done.add(ds.qok); reload(); qDraw(); } return; }
+  if (ds.qmore) { RV.queue = []; return rvLoad(ds.qmore); }
+  if (ds.qfix) { const x = qc(ds.qfix); return fixDialog(x.id, x.name, x.rows, () => { Q.list = Q.list.filter(y => y.id !== x.id); reload(); qDraw(); }); }
+  if (ds.qall) {
+    const left = Q.list.filter(x => !Q.done.has(x.id));
+    if (!confirm(`남은 ${left.length}건을 확인완료로 바꿀까요?\n${left.map(x => x.name).join(', ')}`)) return;
+    for (const x of left) if (await run(() => api('admin.set_status', { claim_id: x.id, status: '확인완료', quick: true }))) Q.done.add(x.id);
+    toast('확인완료했어요'); reload(); return qDraw();
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (RV.c || RV.quick) && !$('dlg').open) { if (RV.c && RV.quick) { RV.c = null; qDraw(); } else rvClose(); } });
 
 // 직원 명단: 엑셀 파일 → 줄 [{emp_no, name, branch}]
 async function readSheet(file) {

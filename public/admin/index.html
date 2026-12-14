@@ -103,6 +103,55 @@ dialog h3{margin:0 0 10px}
 .card2{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--soft)}
 details summary{cursor:pointer}
 .agree{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:14px;line-height:1.5}.agree input{width:18px;height:18px;margin-top:2px;flex:none}
+.rvdim{position:fixed;inset:0;background:rgba(20,18,40,.45);z-index:5}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(1180px,100vw);background:var(--bg);box-shadow:-8px 0 30px rgba(0,0,0,.2);display:grid;grid-template-rows:auto 1fr auto;z-index:6}
+.dh{background:var(--paper);padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border-bottom:1px solid var(--line)}
+.dh h2{margin:0;font-size:19px}
+.dh .meta{color:var(--muted);font-size:14px}
+.dh .nav{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.dbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:14px;padding:14px 20px;overflow:auto;align-items:start}
+.dbody.one{grid-template-columns:minmax(0,1fr)}
+.rcard{background:var(--paper);border-radius:16px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0}
+.rcard h3{margin:0;font-size:15.5px}
+table.legs{font-size:14px}
+table.legs td{vertical-align:top;cursor:pointer}
+table.legs tr.sel td{background:var(--pick)}
+table.legs tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--navy)}
+.chk{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;border-radius:9px;padding:2px 8px;white-space:nowrap}
+.chk.done{background:var(--ok-soft);color:var(--ok)}.chk.todo{background:var(--warn-soft);color:var(--warn)}.chk.auto{background:var(--soft);color:var(--muted);font-weight:500}
+.sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;font-size:13px;text-align:center}
+.sum div{background:var(--soft);border-radius:10px;padding:6px 4px}.sum b{display:block;font-size:15px}
+.sum .tot{background:var(--navy);color:var(--on)}
+.viewer{background:#2b2838;border-radius:14px;display:grid;place-items:center;height:min(52vh,420px);position:relative;overflow:auto}
+.viewer img{max-height:96%;max-width:96%;border-radius:4px;transition:transform .15s;background:#fff}
+.viewer .empty{color:#d8d6e6;font-size:15px;padding:20px;text-align:center}
+.vtools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.vtools button,.vtools a{background:rgba(255,255,255,.92);color:#1e1b2e;border:0;border-radius:8px;padding:4px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none}
+.vcap{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:3px 10px;font-size:13px;max-width:80%}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.thumbs button{padding:0;border:2px solid transparent;border-radius:9px;background:none;cursor:pointer}
+.thumbs img{height:68px;width:56px;object-fit:cover;border-radius:7px;display:block;background:#fff}
+.thumbs button[aria-pressed="true"]{border-color:var(--navy)}
+.hint{background:var(--warn-soft);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.55}
+.hint ul{margin:4px 0 0;padding-left:18px}
+.bigchk{display:flex;align-items:center;gap:10px;border-radius:14px;padding:11px 14px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;border:2px solid var(--line);background:var(--paper);color:var(--ink);width:100%;text-align:left}
+.bigchk .box{width:22px;height:22px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;font-size:15px;flex:none}
+.bigchk.on{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}.bigchk.on .box{background:var(--ok);border-color:var(--ok);color:#fff}
+.bigchk:disabled{cursor:default;opacity:.7}
+.dfoot{background:var(--paper);border-top:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dfoot .grow{margin-left:auto;color:var(--muted);font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font:inherit;font-size:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);border-radius:20px;padding:6px 12px;cursor:pointer}
+.chips button[aria-pressed="true"]{border-color:var(--bad);background:var(--bad-soft);color:var(--bad);font-weight:700}
+.flipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+.fcard{background:var(--paper);border-radius:16px;padding:14px;display:grid;gap:8px;align-content:start;min-width:0}
+.fcard.done{outline:2px solid var(--ok)}
+.fcard .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.fcard .ph{display:flex;gap:6px;min-height:150px;overflow:hidden}
+.fcard .ph a{flex:1;min-width:0}.fcard .ph img{width:100%;height:150px;object-fit:cover;border-radius:8px;background:#ddd;display:block}
+.fcard .ph .none{flex:1;display:grid;place-items:center;background:var(--soft);border-radius:8px;color:var(--muted);font-size:14px}
+@media (max-width:820px){.dbody{grid-template-columns:minmax(0,1fr)}.viewer{height:50vh}.sum{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -111,6 +160,6 @@ details summary{cursor:pointer}
 <main id="main"><div class="center">불러오는 중…</div></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="admin.js?v=202612140324"></script>
+<script type="module" src="admin.js?v=202612140352"></script>
 </body>
 </html>

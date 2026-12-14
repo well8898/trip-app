@@ -350,3 +350,12 @@ export function categoryCheck(category, placesPerLeg, totalKm) {
 // 경로 증빙이 필요한 구간: 화면에서 거리를 고친 구간, 또는 서버 길찾기와 크게 다른 구간 (5km·10% 넘게)
 export const needsRouteProof = (row, kakaoKm) =>
   row.needsProof || (kakaoKm != null && Math.abs(kakaoKm - row.km) > Math.max(5, kakaoKm * 0.1));
+
+// 담당자 검토: 증빙을 눈으로 확인해야 하는 구간 (사진이 있거나, 운임·숙박·기타 영수증이 필요한 구간)
+// files: [{ row_index }] — 나머지 구간(동승·도보·조합 차량 등)은 확인할 증빙이 없어 자동 통과
+export function needsCheck(r, i, files = []) {
+  if (files.some(f => f.row_index === i)) return true;
+  if (['KTX', '버스', '자차'].includes(r.transport) && isMove(r)) return true;
+  return Number(r.lodging) > 0 || Number(r.etc) > 0 || !!r.abroadFare;
+}
+export const checkNeed = (rows = [], files = []) => rows.map((r, i) => (needsCheck(r, i, files) ? i : -1)).filter(i => i >= 0);
