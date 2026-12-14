@@ -336,7 +336,7 @@ function settingsTab() {
   const st = S.storage;
   const pct = st ? Math.min(100, st.total / st.limit * 100) : 0;
   return `<div class="grid"><section class="panel"><h2>유류대 단가 (원/km)</h2>
-    <p class="k" style="margin:0">매일 오피넷(한국석유공사)의 전국 보통휘발유 평균가격을 자동으로 받아요. 자가용 운임은 <b>출장 첫날</b>의 단가로 계산해요(그날 값이 없으면 바로 전 날짜 값). 단가 = 휘발유 평균가 ÷ 연비 10km + 소모품비 90원</p>
+    <p class="k" style="margin:0">매일 오피넷(한국석유공사)의 전국 보통휘발유 평균가격을 자동으로 받아요. 자가용 운임은 <b>출장 첫날</b>의 단가로 계산해요(그날 값이 없으면 바로 전 날짜 값). 단가 = 휘발유 평균가 ÷ 연비 10km + 차량 소모품비 106원</p>
     <button type="button" class="btn line" id="fuelSync">지금 오피넷에서 받기</button>
     <table><tr><th>날짜</th><th class="n">단가</th><th>근거</th></tr>${(S.fuel || []).slice(0, S.fuelAll ? 999 : 10).map(r => `<tr><td>${esc(r.start_date)}</td><td class="n">${r.rate}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</table>
     ${(S.fuel || []).length > 10 && !S.fuelAll ? `<button type="button" class="btn line" id="fuelAll">전체 보기 (${S.fuel.length}건)</button>` : ''}

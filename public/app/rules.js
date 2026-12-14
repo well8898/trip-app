@@ -145,6 +145,10 @@ const norm = s => String(s || '').replace(/\s/g, '');
 // 출발지 = 도착지 이고 경과지가 없으면 이동 없음
 export const isMove = r => !(norm(r.origin) === norm(r.destination) && !splitWaypoints(r.waypoint).length);
 
+// 자가용 1km 단가 = 보통휘발유 평균가 ÷ 연비 10km + 차량 소모품비 (사무규칙 별지 서식)
+export const CAR_CONSUMABLE = 106;
+export const carRate = price => Math.round(price / 10 + CAR_CONSUMABLE);
+
 // 유류대: 출장 시작일 기준 가장 최근 단가
 export function fuelRateFor(rates, day) {
   let rate = 0;
