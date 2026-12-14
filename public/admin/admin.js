@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140745';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140745';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140750';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140750';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -250,7 +250,7 @@ function detailHtml() {
         ${qN ? `<button type="button" class="btn line" id="quick">사진으로 빠르게 확인 (${qN}건)</button>` : ''}
         <details class="menu"><summary class="btn line" role="button">더보기</summary><div class="pop">
           ${c.미제출 && !t.closed ? `<button type="button" id="remind">미제출 ${c.미제출}명 알림 문구</button>` : ''}
-          ${c.확인완료 ? `<button type="button" id="bulk">입금 목록 엑셀 (확인완료 ${c.확인완료}명)</button>` : ''}
+          <button type="button" id="bulk">입금 목록 엑셀 (확인완료 ${c.확인완료 || 0}명)</button>
           <button type="button" id="xlsx">청구 내역 엑셀 (항목별)</button>
           ${n - c.미제출 ? '<button type="button" id="zip">PDF 모두 받기</button>' : ''}
           <hr>
@@ -1085,16 +1085,13 @@ const BULK_GUIDE = ['[필수] 1. 입금은행에는 은행코드 및 은행명�
   '* 저장을 마치신후 파일이체등록에서 파일찾기를 하시면 됩니다.', '* 오류가 발생한건은 다운로드 후 수정하여 다시 저장하시기 바랍니다.'];
 async function bulkXls(list, file) {
   list = list.filter(c => Number(c.total) > 0);
-  if (!list.length) return toast('이체할 청구가 없어요.');
+  if (!list.length) return toast('확인완료한 청구가 없어요. 확인완료한 사람만 입금 목록에 들어가요.');
   const bad = list.filter(c => !c.bank || !String(c.account || '').replace(/\D/g, ''));
   if (bad.length && !confirm(`계좌가 없는 ${bad.length}명(${bad.slice(0, 5).map(c => c.name).join(', ')})은 빼고 만들까요?`)) return;
   const ok = list.filter(c => !bad.includes(c));
-  const def = String(ok[0]?.purpose || '').replace(/\(.*$/, '').replace(/\s+/g, '').slice(0, 6);
-  const label = prompt('통장에 찍힐 이름 (예: 대의원대회 → 받는 분 통장 "여비_대의원대회", 출금 통장 "여비_대의원대회_홍길동")', def); if (label == null) return;
   const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
-  const tag = '여비' + (label.trim() ? '_' + label.trim() : '');
-  // 하나은행 양식과 같게: 모든 칸을 글자(텍스트)로, 메모에는 출장 이름
-  const aoa = [BULK_HEAD, ...ok.map(c => [String(c.bank).trim(), String(c.account).replace(/\D/g, ''), String(Math.round(Number(c.total))), c.holder || c.name || '', tag, `${tag}_${c.name || ''}`, String(c.purpose || '').slice(0, 20), null, null])];
+  // 하나은행 양식과 같게(모든 칸 글자): 입금은행 · 입금계좌번호 · 입금액(청구액) · 예상예금주(이름), 나머지는 빈칸
+  const aoa = [BULK_HEAD, ...ok.map(c => [String(c.bank).trim(), String(c.account).replace(/\D/g, ''), String(Math.round(Number(c.total))), c.name || c.holder || '', null, null, null, null, null])];
   const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [2616, 4124, 4124, 4124, 3697, 3925, 3925, 2901, 3925].map(w => ({ wch: Math.round(w / 256) }));
   aoa.slice(1).forEach((row, i) => row.forEach((_, c) => { const a = ws[X.utils.encode_cell({ r: i + 1, c })]; if (a) { a.t = 's'; a.z = '@'; } }));
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Sheet1'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[], ...BULK_GUIDE.map(t => ['', t])]), 'Sheet2');
