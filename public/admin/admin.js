@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140725';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140725';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140732';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140732';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
