@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck } from './rules.js?v=202612140352';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140352';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck } from './rules.js?v=202612140430';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140430';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -23,7 +23,6 @@ const T_LABEL = { KTX: ['KTX·기차', '승차권·영수증 사진과 금액'],
   조합차량: ['조합·법인 차량', '운임 없음 · 탄 날 일비 1만원 감액'], 동승: ['동승', '다른 사람 차에 함께 탐 · 운임 없음'], 도보: ['도보', '운임 없음'] };
 const tl = t => (T_LABEL[t] || [t])[0];
 const CAR_REASONS = [
-  CAR_RAIL,
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
   '2. 출장 경로가 매우 복잡·다양하여 대중교통을 사실상 이용할 수 없는 경우',
   '3. 공무 목적상 부득이하게 심야 시간대에 이용하거나 긴급한 사유가 있는 경우',
@@ -205,7 +204,7 @@ function formFromClaim(trip, claim) {
   const files = claim.claim_files || [];
   f.category = claim.category === '국외' ? '근무지외' : claim.category; f.categoryEtc = claim.category_etc || ''; f.innerHours = claim.inner_hours || '';
   f.branch = claim.branch; f.bank = claim.bank; f.account = claim.account; f.holder = claim.holder; f.planOk = '그대로예요';
-  f.fareReason = claim.fare_reason === CAR_RAIL || /^[1-5]\./.test(claim.fare_reason) ? claim.fare_reason : '';
+  f.fareReason = /^[1-5]\./.test(claim.fare_reason) ? claim.fare_reason : '';
   f.fareReasonDetail = claim.fare_reason_detail || '';
   f.legs = claim.rows.map((r, i) => {
     const pf = files.find(x => x.kind === 'route' && x.row_index === i), bf = files.find(x => x.kind === 'base' && x.row_index === i);
@@ -213,7 +212,7 @@ function formFromClaim(trip, claim) {
       road: r.road || '', proofWith: r.proofWith ?? null, kmEdited: !!r.needsProof, fare: r.transport && !NO_FARE.includes(r.transport) && r.transport !== CAR ? commas(r.fare) : '', etc: commas(r.etc),
       receipts: files.filter(x => x.kind === 'receipt' && x.row_index === i).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true })),
       proof: pf ? { path: pf.path, name: pf.name, thumb: pf.url, kept: true } : null, routeErr: '',
-      baseKind: r.baseKind || '', baseFare: r.baseFare ? commas(r.baseFare) : '', baseProof: bf ? { path: bf.path, name: bf.name, thumb: bf.url, kept: true } : null,
+      baseKind: r.baseKind || '', baseFare: r.baseFare ? commas(r.baseFare) : '', baseProof: null,
       baseAuto: !!r.baseAuto, baseInfo: r.baseInfo || '', baseKey: r.baseAuto ? [r.origin, r.destination, r.date].join('|') : null };
   });
   const seen = {};
@@ -237,15 +236,14 @@ function toRows(f) {
       km: mv ? num(l.km) : 0, fare: num(l.fare), etc: num(l.etc), meals: first ? d.meals : 0, mealReason: '',
       lodging: first ? num(d.lodging) : 0,
       lodgingType: first ? d.lodgingType || '' : '', lodgingReason: first ? d.lodgingReason || '' : '', lodgingPlace: first ? d.lodgingPlace || '' : '',
-      needsProof: mv && l.kmEdited, baseKind: mv && l.transport === CAR ? l.baseKind || '' : '', baseFare: mv && l.transport === CAR ? num(l.baseFare) : 0,
-      baseAuto: mv && l.transport === CAR && l.baseAuto === true, baseInfo: mv && l.transport === CAR && l.baseAuto ? l.baseInfo || '' : '' };
+      needsProof: mv && l.kmEdited };
   });
 }
 function preview(f) {
   if (f.ab) { try { return computeAbroad(abInput(f), S.trip, S.trip.abroad); } catch (e) { return { error: e.message }; } }
   try {
     const inner = f.category === INNER;
-    return computeRows(toRows(f), S.trip, { inner, innerLong: f.innerHours === '4시간 이상', fuelRate: S.trip.fuelRate || 307, unionCar: false, carMode: f.fareReason === CAR_RAIL ? 'rail' : 'actual' });
+    return computeRows(toRows(f), S.trip, { inner, innerLong: f.innerHours === '4시간 이상', fuelRate: S.trip.fuelRate || 307, unionCar: false, carMode: 'actual' });
   } catch (e) { return { error: e.message }; }
 }
 // 하이패스: 앞 구간 사진에 이 구간도 함께 있음
@@ -253,7 +251,7 @@ const hiLeg = l => l && moving(l) && l.transport === CAR && l.road === '고속�
 const shareSrc = i => { for (let j = i - 1; j >= 0; j--) { const x = S.f.legs[j]; if (hiLeg(x) && x.receipts.length) return j; } return null; };
 const sharedOk = l => hiLeg(l) && l.proofWith != null && hiLeg(S.f.legs[l.proofWith]) && S.f.legs[l.proofWith].receipts.length > 0 && S.f.legs.indexOf(l) > l.proofWith;
 const hasCar = f => f.legs.some(l => moving(l) && l.transport === CAR);
-const carReasonOk = f => f.fareReason === CAR_RAIL || (/^[1-5]\./.test(f.fareReason) && String(f.fareReasonDetail || '').trim().length >= 5);
+const carReasonOk = f => /^[1-5]\./.test(f.fareReason) && String(f.fareReasonDetail || '').trim().length >= 5;
 const proofNeeded = l => moving(l) && num(l.km) > 0 && (l.kmEdited || (l.kakaoKm != null && Math.abs(l.kakaoKm - num(l.km)) > Math.max(5, l.kakaoKm * 0.1)) || (l.kakaoKm == null && l.transport === CAR));
 function fareReasonOf(f) {
   if (hasCar(f)) return f.fareReason;
@@ -406,11 +404,12 @@ function claimScreens() {
         ${mv.length ? mv.map(([l, i]) => `<div class="field"><span>${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</span>
           ${ch('trans:' + i, TRANSPORTS.map(t => [t, tl(t), T_LABEL[t][1]]), 'two', l.transport)}</div>`).join('')
           : '<div class="note ok">이동한 구간이 없어요. [다음]을 누르세요.</div>'}
-        ${hasCar(f) ? `<div class="field" id="carReason"><span>자가용 이용 사유 — 여비규정은 철도운임이 원칙이라 사유가 필요해요</span>
+        ${hasCar(f) ? `<div class="note warn"><b>자가용 운임 규칙</b> (여비규정 별표1 비고4)<br>
+          · 출장 운임은 <b>철도운임이 원칙</b>이에요. 철도가 없으면 버스운임이에요.<br>
+          · 자가용 이용 사유가 인정되지 않으면 <b>같은 구간 열차 요금(KTX가 다니면 KTX 일반실)이나 버스 요금</b>으로 지급해요. 자가용 실비가 더 적으면 실비로 지급해요.</div>
+          <div class="field" id="carReason"><span>자가용 이용 사유 (필수)</span>
           ${ch('fareReason', CAR_REASONS.map(r => [r]), '', f.fareReason)}</div>
-          ${f.fareReason === CAR_RAIL ? '<div class="note">특별한 사유가 없으면 같은 구간 <b>열차 요금</b>(근무지·출장지에서 가장 가까운 역 기준, KTX가 다니면 KTX 일반실)으로 지급해요. 열차가 없으면 버스 요금이에요. 자가용 실비가 더 적으면 실비로 지급해요. (여비규정 별표1 비고4)</div>' : ''}
-          ${/^[1-5]\./.test(f.fareReason) ? `<label class="field"><span>구체적인 사유 (필수 · 담당자가 보고 판단해요)</span><input class="in" id="fareReasonDetail" maxlength="200" value="${esc(f.fareReasonDetail || '')}" placeholder="예: 하루에 현장 4곳을 돌아야 해서 / 산간 공사 현장이라 버스가 없어서"></label>
-          <div class="note warn">사유를 고르면 일단 자가용 실비로 청구돼요. <b>담당자가 사유를 인정하지 않으면 같은 구간 철도·버스 요금으로 바뀌어 지급</b>돼요.</div>` : ''}` : ''}` },
+          ${/^[1-5]\./.test(f.fareReason) ? `<label class="field"><span>구체적인 사유 (필수 · 담당자가 보고 판단해요)</span><input class="in" id="fareReasonDetail" maxlength="200" value="${esc(f.fareReasonDetail || '')}" placeholder="예: 근무지 또는 출장지 근처에 기차역 및 버스터미널이 없어 부득이하게 자가용을 이용함"></label>` : ''}` : ''}` },
     ...mv.map(([l, i]) => ({ id: 'leg' + i, t: '운임·증빙', ok: () => legOk(l), why: () => legWhy(l), body: () => legScreen(l, i) })),
     { id: 'meals', t: '식사·숙박', show: () => f.category !== INNER || nights().length > 0, ok: () => !mealsWhy(), why: () => mealsWhy(),
       body: () => mealsScreen() },
@@ -442,11 +441,6 @@ function legWhy(l) {
     if (l.road === '고속도로' && !l.receipts.length && !sharedOk(l)) return '이 구간 하이패스 이용내역이나 통행영수증을 올려 주세요';
     if (num(l.etc) > 0 && !l.receipts.length && !sharedOk(l)) return '통행료·주차비 영수증을 올려 주세요';
     if (l.road === '국도' && !S.f.legs.some(x => moving(x) && x.transport === CAR && x.road === '국도' && x.receipts.length)) return '주유 영수증(카드전표·현금영수증)을 올려 주세요';
-    if (l.baseLoading) return '같은 구간 KTX·버스 요금을 찾는 중이에요';
-    if (l.baseAuto) return proofNeeded(l) && !l.proof ? '경로 증빙(네비·지도 캡처)을 올려 주세요' : '';
-    if (!['KTX', '버스', '없음'].includes(l.baseKind)) return '같은 구간을 KTX나 버스로 가면 얼마인지 골라 주세요';
-    if (l.baseKind !== '없음' && !(num(l.baseFare) > 0)) return `같은 구간 ${l.baseKind} 요금(편도)을 넣어 주세요`;
-    if (l.baseKind !== '없음' && !l.baseProof) return `${l.baseKind} 요금 화면(코레일톡·버스 예매 앱 캡처)을 올려 주세요`;
   }
   if (proofNeeded(l) && !l.proof) return '경로 증빙(네비·지도 캡처)을 올려 주세요';
   return '';
@@ -482,20 +476,7 @@ function legScreen(l, i) {
   const fare = ticket ? `<label class="field"><span>운임 (원)</span><input class="in r" data-lfare="${i}" inputmode="numeric" placeholder="예: 31,200" value="${esc(l.fare)}"></label>` : '';
   const etc = t === CAR && l.road ? `<label class="field"><span>통행료·주차비 (원, 없으면 비워 두세요 · 적으면 그 영수증도 올려 주세요)</span><input class="in r" data-letc="${i}" inputmode="numeric" value="${esc(l.etc)}"></label>` : '';
   const carFare = t === CAR ? Math.round(num(l.km) * (S.trip.fuelRate || 307)) : 0;
-  const cmp = (kind, fare) => num(l.km) > 0 && kind ? `<div class="note">자가용 실비 <b>${won(carFare)}</b>${kind !== '없음' && fare > 0 ? ` · ${kind} 기준 <b>${won(fare)}</b>` : ''}<br>${kind === '없음' ? '사유 1번(대중교통 없음)이나 2번(경로가 매우 복잡)을 고르고 담당자가 인정하면 실비가 지급돼요.' : '특별한 사유가 없으면 둘 중 적은 금액이 지급돼요.'}</div>` : '';
-  const baseHead = '<span>같은 구간을 대중교통으로 가면? — 철도운임이 원칙, 철도가 없으면 버스운임 (여비규정 별표1 비고4)</span>';
-  const baseBox = t !== CAR ? '' : l.baseLoading ? `<div class="field">${baseHead}<div class="note">같은 구간 KTX·버스 요금을 찾는 중…</div></div>`
-    : l.baseAuto ? `<div class="field">${baseHead}
-      <div class="card"><span class="k">자동 조회 (국토교통부 열차·버스 정보)</span><span>${l.baseKind === '없음' ? '<b>대중교통 없음</b>' : `같은 구간 ${l.baseKind === 'KTX' ? '열차' : '버스'} <b>${won(num(l.baseFare))}</b>`}</span>
-      <span class="k">${esc(l.baseInfo)}</span></div>
-      <div class="note ok">자동으로 찾아서 요금 입력이나 캡처가 필요 없어요.</div>${cmp(l.baseKind, num(l.baseFare))}</div>`
-    : `<div class="field">${baseHead}
-      ${l.baseKey ? '<div class="note">같은 구간 요금을 자동으로 찾지 못했어요. 직접 골라서 넣어 주세요.</div>' : ''}
-      ${ch('bk:' + i, [['KTX', '열차', '가장 가까운 역 사이에 열차가 있을 때 (KTX가 다니면 KTX 일반실)'], ['버스', '고속·시외버스', '가까운 역 사이에 열차가 없을 때'], ['없음', '대중교통 없음·경로 복잡', '대중교통이 없거나 경로가 매우 복잡해 사실상 이용할 수 없을 때 (사유 1번·2번)']], '', l.baseKind)}
-      ${l.baseKind && l.baseKind !== '없음' ? `<label class="field"><span>같은 구간 ${l.baseKind === 'KTX' ? '열차(KTX가 다니면 KTX 일반실)' : '버스'} 요금 (원, 편도·어른)</span><input class="in r" data-lbase="${i}" inputmode="numeric" placeholder="예: 23,700" value="${esc(l.baseFare)}"></label>
-      <div class="field"><span>${l.baseKind === 'KTX' ? '코레일톡' : '버스 예매 앱'}에서 같은 날 같은 구간을 검색한 화면 캡처</span>
-      ${l.baseProof ? thumbs([l.baseProof], 'base' + i) : photoBtn('요금 화면 올리기', `data-base="${i}"`, false, false)}</div>` : ''}
-      ${cmp(l.baseKind, num(l.baseFare))}</div>`;
+  const baseBox = t === CAR ? '<div class="note">자가용 운임은 <b>담당자가 사유를 확인한 뒤</b> 자가용 실비 또는 같은 구간 열차·버스 요금으로 정해요. 화면의 금액은 실비 기준 예상 금액이에요.</div>' : '';
   return head + route + kmBox + proof + fare + roadBox + shareBox + receipts + etc + baseBox +
     (NO_FARE.includes(t) ? `<div class="note ok">${esc(tl(t))}는 운임이 없어요. 거리는 일비 계산(왕복 300km 이상이면 날마다 일비 5천원 추가)에만 쓰여요.</div>` : '');
 }
@@ -549,12 +530,10 @@ function reviewWhy() {
 function carSummary(f, p) {
   const cars = p.rows.filter(r => r.transport === CAR && r.km > 0);
   if (!cars.length) return '';
-  const car = cars.reduce((a, r) => a + r.carFare, 0), rail = cars.reduce((a, r) => a + (r.baseKind && r.baseKind !== '없음' ? Math.min(r.carFare, r.baseFare) : r.carFare), 0);
+  const car = cars.reduce((a, r) => a + r.carFare, 0);
   let err = ''; try { carReasonCheck(p.rows, fareReasonOf(f), f.fareReasonDetail); } catch (e) { err = e.message; }
   if (err) return `<div class="note bad" role="alert">${esc(err)}</div><button type="button" class="btn line sm" data-go="trans">사유 수정</button>`;
-  return f.fareReason === CAR_RAIL
-    ? `<div class="note">자가용 운임: 실비 ${won(car)} 대신 <b>철도·버스 기준 ${won(rail)}</b>으로 계산했어요 (사유 없음).</div>`
-    : `<div class="note warn">자가용 운임: 실비 <b>${won(car)}</b>로 청구해요. 담당자가 사유를 인정하지 않으면 <b>철도·버스 기준 ${won(rail)}</b>으로 바뀌어요.</div>`;
+  return `<div class="note warn">자가용 운임: 실비 <b>${won(car)}</b>로 청구해요. 담당자가 사유를 인정하지 않으면 <b>같은 구간 열차·버스 요금</b>으로 바뀌어 지급돼요.</div>`;
 }
 function reviewScreen() {
   const f = S.f, p = preview(f);
@@ -749,7 +728,7 @@ async function next() {
   if (S.view === 'claim' && s.id === 'review') return submit();
   if (S.view === 'claim' && s.id === 'trans') {   // 길찾기는 교통을 고른 뒤 한 번에
     S.cur++; render(); scrollTop();
-    await Promise.all([...S.f.legs.filter(moving).map(findRoute), ...S.f.legs.map(findBase)]); saveDraft(); render(); return;
+    await Promise.all(S.f.legs.filter(moving).map(findRoute)); saveDraft(); render(); return;
   }
   S.cur++; saveDraft(); render(); scrollTop();
 }
@@ -784,7 +763,7 @@ async function submit() {
       ...Object.entries(f.days).flatMap(([d, x]) => x.lodgingReceipts.map((r, k) => ({ path: r.path, name: `숙박 영수증 ${md(d)}${k ? ' ' + (k + 1) : ''}` }))),
     ].filter(r => !String(r.path).startsWith(S.trip.id));
     const proofs = f.legs.map((l, i) => l.proof && !l.proof.kept ? { row: i, path: l.proof.path, name: `${i + 1}구간 경로 캡처` } : null).filter(Boolean);
-    const bases = f.legs.map((l, i) => moving(l) && l.transport === CAR && l.baseProof && !l.baseProof.kept ? { row: i, path: l.baseProof.path, name: `${i + 1}구간 ${l.baseKind} 요금 화면` } : null).filter(Boolean);
+    const bases = [];   // 같은 구간 열차·버스 요금 화면은 이제 받지 않음 (서버가 찾음)
     const keep = [...f.keptFiles.map(x => x.path), ...f.legs.flatMap(l => l.receipts.filter(r => r.kept).map(r => r.path)), ...f.legs.filter(l => l.proof?.kept).map(l => l.proof.path), ...f.legs.filter(l => l.baseProof?.kept).map(l => l.baseProof.path)];
     const r = await api('submit', { trip_id: S.trip.id, category: f.category, categoryEtc: f.categoryEtc, innerHours: f.innerHours, noDouble: f.noDouble === true,
       fareReason: fareReasonOf(f), fareReasonDetail: f.fareReasonDetail || '', bases, branch: f.branch, bank: f.bank, account: f.account, holder: f.holder, rows, receipts, proofs, keep,

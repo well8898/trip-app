@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140352';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140352';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140430';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD } from '../app/rules.js?v=202612140430';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -28,22 +28,28 @@ const run = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(
 const S = { groups: [], grpMatch: [], grpName: '', tab: 'trips', me: null, branches: [], emps: [], trips: [], sel: null, detail: null, form: null, staffQ: '', staffF: '전체', tripF: '진행 중', tripQ: '', peopleF: '전체', imp: null, impText: '' };
 const blocking = fl => (fl || []).filter(x => !String(x).startsWith('참고:'));   // '참고:'는 확인을 막지 않음
 const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판단');
-// 자가용 실비 vs 같은 구간 열차·버스 요금 (사유 1~5번을 낸 청구)
-function carCmp(cl) {
-  if (!/^[1-5]\./.test(String(cl.fare_reason || ''))) return null;
-  const rs = (cl.rows || []).filter(r => r.transport === '자차' && r.km > 0 && r.carFare != null);
-  if (!rs.length) return null;
-  const has = r => r.baseKind && r.baseKind !== '없음' && r.baseFare > 0;
-  return { actual: rs.reduce((a, r) => a + r.carFare, 0), rail: rs.reduce((a, r) => a + (has(r) ? Math.min(r.carFare, r.baseFare) : r.carFare), 0),
-    kind: rs.some(r => r.baseKind === 'KTX') ? '열차(KTX)' : '버스', info: rs.filter(has).map(r => r.baseInfo).filter(Boolean).join(', '), none: !rs.some(has) };
-}
+// 자가용: 직원이 적은 사유 + 구간별 실비 vs 서버가 찾은 같은 구간 열차·버스 요금 (직원에게는 안 보임)
+const carRows = cl => (cl.rows || []).map((r, i) => ({ r, i })).filter(({ r }) => r.transport === '자차' && r.km > 0 && r.carFare != null);
+const BASE_KO = { KTX: '열차', 버스: '버스', 없음: '대중교통 없음', 담당자: '담당자 입력' };
 function carBox(cl, name) {
-  const c = carCmp(cl); if (!c) return '';
-  const cur = cl.car_decision, open = cl.status === '제출';
-  const btn = (d, label) => open && cur !== d ? `<button type="button" class="lk2${d === 'rail' ? ' bad' : ''}" data-car="${d}" data-cid="${cl.id}" data-name="${esc(name)}" data-amt="${d === 'rail' ? c.rail : c.actual}">${label}</button>` : '';
-  return `<div class="carcmp"><b>자가용 운임 비교</b> · 실비 ${won(c.actual)}원 / ${c.kind} ${c.none ? '요금 없음' : won(c.rail) + '원'}${c.info ? ` <span class="k">(${esc(c.info)})</span>` : ''}
-    ${cur ? `<br><span class="badge ${cur === 'rail' ? 'b-due' : 'b-ok'}">현재: ${cur === 'rail' ? c.kind + ' 요금으로 지급' : '실비 지급'}</span>` : ''}
-    <div class="acts">${btn('actual', `실비로 지급 (${won(c.actual)}원)`)}${c.none ? '' : btn('rail', `${c.kind} 요금으로 지급 (${won(c.rail)}원)`)}</div></div>`;
+  const cr = carRows(cl); if (!cr.length || !/^[1-5]\./.test(String(cl.fare_reason || ''))) return '';
+  const open = cl.status === '제출', cur = cl.car_decision;
+  const has = r => r.baseKind && r.baseKind !== '없음' && r.baseFare > 0;
+  const actual = cr.reduce((a, { r }) => a + r.carFare, 0);
+  const miss = cr.filter(({ r }) => !r.baseKind);
+  const rail = cr.reduce((a, { r }) => a + (has(r) ? Math.min(r.carFare, r.baseFare) : r.baseKind === '없음' ? r.carFare : 0), 0);
+  const cell = ({ r, i }) => r.baseKind ? `${r.baseKind === '없음' ? '대중교통 없음' : won(r.baseFare) + '원'}<br><span class="k">${esc(r.baseInfo || BASE_KO[r.baseKind] || '')}</span>`
+    : `<span class="badge b-due">못 찾음</span>${open ? ` <input class="in r" data-cfare="${i}" inputmode="numeric" placeholder="요금 직접 입력" style="width:120px;padding:4px 8px;font-size:13.5px">` : ''}`;
+  return `<div class="carcmp2"><b style="font-size:15.5px">자가용 이용 사유${!cur && open ? ' · 판단 필요' : ''}</b>
+    <div><b>${esc(cl.fare_reason)}</b></div>
+    <div class="said">직원이 적은 내용: “${esc(cl.fare_reason_detail || '(없음)')}”</div>
+    <div class="scroll"><table><tr><th>구간</th><th class="n">자가용 실비</th><th class="n">같은 구간 대중교통 (자동 조회)</th></tr>
+    ${cr.map(x => `<tr><td>${md(x.r.date)} ${esc(x.r.origin)} → ${esc(x.r.destination)}</td><td class="n">${won(x.r.carFare)}원</td><td class="n">${cell(x)}</td></tr>`).join('')}
+    <tr><td><b>합계</b></td><td class="n"><b>${won(actual)}원</b></td><td class="n"><b>${won(rail)}원${miss.length ? ' + 입력' : ''}</b></td></tr></table></div>
+    ${cur ? `<div><span class="badge ${cur === 'rail' ? 'b-due' : 'b-ok'}">현재: ${cur === 'rail' ? '사유 불인정 · 열차·버스 요금으로 지급' : '사유 인정 · 실비 지급'}</span></div>` : ''}
+    ${open ? `<div class="acts">${cur !== 'actual' ? `<button type="button" class="btn sm" data-car="actual" data-cid="${cl.id}" data-name="${esc(name)}" data-amt="${actual}">사유 인정 · 실비 지급 (${won(actual)}원)</button>` : ''}
+      ${cur !== 'rail' ? `<button type="button" class="btn line sm" style="color:var(--bad);border-color:var(--bad)" data-car="rail" data-cid="${cl.id}" data-name="${esc(name)}" data-amt="${rail}">사유 불인정 · 열차·버스 요금으로 지급</button>` : ''}</div>` : ''}
+    <div class="k">직원 화면에는 열차·버스 요금이 보이지 않아요. 실비가 더 적은 구간은 실비로 지급해요.</div></div>`;
 }
 const STATUS = { 제출: 'b-sub', 보완요청: 'b-bad', 확인완료: 'b-ok', 마감: 'b-ok' };
 
@@ -236,7 +242,6 @@ function detailHtml() {
             ${cl.notes ? `<br><span class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</span>` : ''}
             <details class="k"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
           <td><div class="acts">${cl ? `<button type="button" class="lk2" data-pdf="${cl.id}">PDF</button>
-            ${carBox(cl, p.name)}
             ${cl.status === '제출' ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>검토</b></button>` : ''}
             ${['제출', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" class="lk2 bad" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''}
             ${cl.status === '보완요청' ? `<button type="button" class="lk2" data-notify="${esc(p.emp_no)}">알림 문구</button>` : ''}
@@ -440,7 +445,7 @@ $('main').addEventListener('click', async e => {
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
   if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
-  if (el.dataset.car) { if (await carDecide(el.dataset.cid, el.dataset.car, el.dataset.name, el.dataset.amt)) reload(); return; }
+  if (el.dataset.car) { if (await carDecide(el.dataset.cid, el.dataset.car, el.dataset.name, el.dataset.amt, el.closest('.carcmp2'))) reload(); return; }
   if (el.dataset.rv) return openReview(el.dataset.rv);
   if (el.id === 'rvStart') { const q = rvQueue(); return q.length ? openReview(q[0]) : null; }
   if (el.id === 'quick') return openQuick();
@@ -716,7 +721,7 @@ function rvHtml() {
         <div class="scroll"><table class="legs"><tr><th>#</th><th>날짜</th><th>구간</th><th class="n">운임</th><th>증빙</th></tr>${c.rows.map(leg).join('')}</table></div>
         ${carBox(c, c.name)}
         <div class="sum"><div>운임<b>${won(t.fare)}</b></div><div>일비<b>${won(t.daily)}</b></div><div>식비<b>${won(t.meal)}</b></div><div>숙박<b>${won(t.lodging)}</b></div><div>기타<b>${won(t.etc)}</b></div><div class="tot">합계<b>${won(t.total)}</b></div></div>
-        ${c.fare_reason ? `<div class="k">자가용 사유: ${esc(c.fare_reason)}${c.fare_reason_detail ? ' — ' + esc(c.fare_reason_detail) : ''}</div>` : ''}
+        ${c.fare_reason && !/^[1-5]\./.test(c.fare_reason) ? `<div class="k">운임 청구 사유: ${esc(c.fare_reason)}</div>` : ''}
         ${c.notes ? `<div class="k">${esc(c.notes).replace(/\n/g, '<br>')}</div>` : ''}
         ${c.fix_memo ? `<div class="note bad">보완요청: ${esc(c.fix_memo)}</div>` : ''}
         <details class="k"><summary>처리 기록</summary>${(c.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}`).join('<br>')}</details>
@@ -755,10 +760,13 @@ async function rvNext(doneId) {   // 처리한 사람은 줄에서 빼고 다음
   RV.c = null; rvDraw(); toast('확인 대기 청구를 모두 처리했어요');
 }
 function rvClose() { RV.c = null; RV.quick = null; rvDraw(); reload(); }
-async function carDecide(cid, decision, name, amt) {
-  const actual = decision === 'actual';
-  if (!confirm(`${name} 님 자가용 운임을 ${actual ? '실비' : '같은 구간 열차·버스 요금'}(${won(Number(amt))}원)으로 지급할까요?\n운임이 바뀌고 청구서 PDF를 다시 만들어요.`)) return null;
-  return run(() => api('admin.car_decision', { claim_id: cid, decision }), actual ? '실비 지급으로 바꾸고 PDF를 다시 만들었어요' : '열차·버스 요금으로 바꾸고 PDF를 다시 만들었어요');
+async function carDecide(cid, decision, name, amt, box) {
+  const actual = decision === 'actual', fares = {};
+  let extra = 0;
+  for (const el of box?.querySelectorAll('[data-cfare]') || []) { const v = Number(String(el.value).replace(/[,\s원]/g, '')) || 0; if (v > 0) { fares[el.dataset.cfare] = v; extra += v; } else if (!actual) { el.focus(); toast('못 찾은 구간의 열차·버스 요금을 넣어 주세요.'); return null; } }
+  const total = Number(amt) + (actual ? 0 : extra);
+  if (!confirm(`${name} 님 자가용 운임을 ${actual ? '실비' : '같은 구간 열차·버스 요금'}(약 ${won(total)}원)으로 지급할까요?\n운임이 바뀌고 청구서 PDF를 다시 만들어요.`)) return null;
+  return run(() => api('admin.car_decision', { claim_id: cid, decision, fares }), actual ? '실비 지급으로 바꾸고 PDF를 다시 만들었어요' : '열차·버스 요금으로 바꾸고 PDF를 다시 만들었어요');
 }
 // ── 보완요청: 구간·사유를 눌러 문장을 만들고 보냄 ──
 const FIX_REASONS = ['영수증 사진이 흐려요', '승차권·영수증이 없어요', '갈 때 하이패스 내역이 없어요', '올 때 하이패스 내역이 없어요', '주유 영수증이 없어요', '금액이 영수증과 달라요', '날짜가 출장일과 달라요', '숙박 영수증이 없어요'];
@@ -839,7 +847,7 @@ document.addEventListener('click', async e => {
     if (on) { const nx = c.need.find(x => !c.checks[x]); if (nx != null) Object.assign(RV, { row: nx, pic: 0, rot: 0, zoom: 1 }); }
     return rvDraw();
   }
-  if (ds.car) { const r = await carDecide(ds.cid, ds.car, ds.name, ds.amt); if (r) { const keep = RV.row; await rvLoad(c.id); RV.row = keep; rvDraw(); } return; }
+  if (ds.car) { const r = await carDecide(ds.cid, ds.car, ds.name, ds.amt, b.closest('.carcmp2')); if (r) { const keep = RV.row; await rvLoad(c.id); RV.row = keep; rvDraw(); } return; }
   if (ds.rvok) {
     b.disabled = true;
     const r = await run(() => api('admin.set_status', { claim_id: c.id, status: '확인완료' }), `${c.name} 님 확인완료`);

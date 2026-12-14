@@ -61,7 +61,7 @@ export const ROAD_LABEL = { 고속도로: '하이패스(고속도로) 증빙', �
 //  사유 없음 → 같은 구간 KTX(또는 버스) 요금과 자가용 실비 중 적은 금액
 //  사유 1~5 → 담당자가 인정하면 자가용 실비, 인정하지 않으면 철도·버스 요금
 export const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
-export const BASE_KINDS = ['KTX', '버스', '없음'];      // 같은 구간 기준 교통 (없음 = 대중교통 없음·경로가 매우 복잡, 사유 1번·2번만)
+export const BASE_KINDS = ['KTX', '버스', '없음', '담당자'];      // 같은 구간 기준 교통 (없음 = 대중교통 없음·경로가 매우 복잡, 사유 1번·2번만)
 export const FARE_REASONS = [
   '대중교통 이용', '도보', CAR_RAIL,
   '1. 산간오지·도서벽지 등 대중교통수단이 없어 자가용을 이용할 수밖에 없는 경우',
@@ -281,17 +281,8 @@ export function carReasonCheck(rows, reason, detail) {
   const cars = rows.filter(r => r.transport === CAR && r.km > 0);
   if (!cars.length) return;
   reason = String(reason || '');
-  if (reason !== CAR_RAIL && !/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유를 고르세요. 특별한 사유가 없으면 「' + CAR_RAIL + '」을 고르세요.');
-  if (reason === CAR_RAIL) {
-    if (cars.some(r => r.baseKind === '없음')) throw new Error('대중교통 없음·경로가 매우 복잡한 구간이 있으면 사유 1번이나 2번을 고르세요.');
-    return;
-  }
+  if (!/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유(1~5번)를 고르세요. 사유가 인정되지 않으면 같은 구간 열차·버스 요금으로 지급돼요.');
   if (String(detail || '').trim().length < 5) throw new Error('자가용 이용 사유를 구체적으로 적어 주세요. (담당자가 보고 실비 지급 여부를 판단해요)');
-  if (cars.some(r => r.baseKind === '없음') && !/^[12]\./.test(reason)) throw new Error('대중교통 없음·경로가 매우 복잡한 구간이 있으면 사유 1번이나 2번을 고르세요.');
-  if (reason.startsWith('4.')) {
-    const car = cars.reduce((a, r) => a + r.carFare, 0), base = cars.reduce((a, r) => a + (r.baseKind === '없음' ? r.carFare : r.baseFare), 0);
-    if (car > base) throw new Error('자가용 실비(' + car.toLocaleString('ko-KR') + '원)가 철도·버스 요금(' + base.toLocaleString('ko-KR') + '원)보다 많아 4번 사유를 고를 수 없어요.');
-  }
 }
 // 담당자 판단에 따라 자가용 구간 운임 다시 계산 (decision: 'actual' 실비 인정, 'rail' 철도·버스 요금)
 export function applyCarDecision(rows, decision) {
@@ -313,7 +304,6 @@ export const carPending = (rows, reason, decision) => !decision && /^[1-5]\./.te
 //  자차 국도: 국도로 다닌 구간 중 한 곳 이상에 주유소 카드전표·현금영수증 / 통행료·주차비를 적었으면 그 구간 영수증
 export function evidenceCheck(rows, files) {
   const own = i => (files || []).filter(f => f && f.row === i && f.kind !== 'base').length;
-  const base = i => (files || []).filter(f => f && f.row === i && f.kind === 'base').length;
   // 앞 구간 하이패스 사진으로 함께 증빙한 구간
   const shared = (r) => r.proofWith != null && rows[r.proofWith] && rows[r.proofWith].transport === CAR && rows[r.proofWith].road === '고속도로' && own(r.proofWith) > 0;
   const at = i => own(i) || (rows[i] && shared(rows[i]) ? 1 : 0);
@@ -326,7 +316,6 @@ export function evidenceCheck(rows, files) {
         if (!ROADS.includes(r.road)) throw new Error(name(r) + ': 자가용 증빙 방법(하이패스(고속도로) 증빙 또는 주유(국도) 증빙)을 고르세요.');
         if (r.road === '고속도로' && !at(i)) throw new Error(name(r) + ': 하이패스 이용내역이나 고속도로 통행영수증을 첨부하세요. (여비규정 제9조의5③)');
         if (r.road === '국도') road.push(i);
-        if (r.baseKind && r.baseKind !== '없음' && !r.baseAuto && !base(i)) throw new Error(name(r) + ': 같은 구간 ' + (r.baseKind === 'KTX' ? '열차' : '버스') + ' 요금 화면(코레일톡·버스 예매 앱 캡처)을 올려 주세요.');
       }
     }
     // 통행료·주차비는 어느 구간이든 영수증
