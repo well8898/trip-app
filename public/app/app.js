@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140754';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140754';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140805';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140805';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -726,6 +726,7 @@ function loginHtml() {
     <button type="button" class="fix" id="toLogin" style="align-self:center">이미 가입했어요 (로그인)</button>`;
   if (L.mode === 'newpin' || L.mode === 'newpin2') return `<h2>${L.mode === 'newpin' ? '새 PIN 6자리를 눌러 주세요' : 'PIN을 한 번 더 눌러 주세요'}</h2>
     <p class="sub">같은 숫자(111111)나 연속된 숫자(123456)는 쓸 수 없어요.</p>${pinDots(L.pin.length)}${err}${keypad()}
+    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>
     <button type="button" class="fix" id="toFirst" style="align-self:center">처음으로</button>`;
   if (L.mode === 'consent') return `<h2>개인정보 수집·이용 동의</h2><p class="sub">계속 쓰려면 동의가 필요해요.</p>${PRIVACY}
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>${err}
@@ -735,10 +736,10 @@ function loginHtml() {
     <button type="button" class="firstcard" id="toFirst"><span class="fc-t">처음 사용하시나요? <b>가입하기</b></span><span class="fc-s">앱을 처음 쓰면 여기를 눌러 사번·이름을 확인하고 PIN 6자리를 만들어요.</span><span class="fc-go" aria-hidden="true">›</span></button>
     <label class="field"><span>이미 가입했다면 사번으로 로그인</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
     ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
-    <p class="hint">PIN을 잊었거나 잠겼으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
+    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
   return `<h2>PIN 6자리를 눌러 주세요</h2><p class="sub">사번 ${esc(L.emp)} <button type="button" class="fix" id="changeEmp">다른 사번</button></p>
     ${pinDots(L.pin.length)}${err}${L.busy ? '<div class="spin" role="status" aria-label="로그인 중"></div>' : keypad()}
-    <p class="hint">5번 틀리면 잠겨요. 잊었으면 담당자에게 PIN 초기화를 요청하세요.</p>`;
+    <p class="hint">5번 틀리면 잠겨요.</p><p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
 }
 
 // ══ 그리기 ══

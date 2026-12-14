@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140754';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140754';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140805';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140805';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -267,6 +267,8 @@ function detailHtml() {
       <button type="button" class="chipb" data-pf="전체" aria-pressed="${F === '전체'}">전체 ${n}</button>
       <button type="button" class="chipb" data-pf="확인 필요" aria-pressed="${F === '확인 필요'}">확인할 것 있음 ${people.filter(p => need(p) === 0).length}</button>
       <span class="sp"></span>
+      ${t.closed ? '' : (() => { const k = [...(S.rmSel || [])].filter(e => people.some(p => p.emp_no === e && !p.claim)).length;
+        return `<button type="button" class="btn line sm dzb" id="rmMany" ${k ? '' : 'disabled'} title="미제출자만 뺄 수 있어요">대상자에서 제외${k ? ` (${k})` : ''}</button>`; })()}
       <label class="k" for="ptSel">교통</label><select class="in" id="ptSel">${['전체', ...T_ORDER.filter(tCount)].map(x => `<option value="${x}" ${TF === x ? 'selected' : ''}>${x === '전체' ? '전체' : esc(T_NAME[x] || x)} (${x === '전체' ? people.filter(p => p.claim).length : tCount(x)})</option>`).join('')}</select>
     </div>
     ${TF === '자차' ? (() => { const cs = people.filter(p => p.claim && transOf(p.claim).includes('자차')).map(p => p.claim);
@@ -274,7 +276,7 @@ function detailHtml() {
       const act = cs.reduce((a, cl) => a + carRows(cl).reduce((b, { r }) => b + (Number(r.carFare) || 0), 0), 0);
       const base = cs.reduce((a, cl) => a + carRows(cl).reduce((b, { r }) => b + (Number(r.baseFare) || 0), 0), 0);
       return `<div class="sumbar"><div><span>자가용 청구</span><b>${cs.length}건</b></div><div><span>사유 판단 대기</span><b style="color:var(--warn)">${wait}건</b></div><div><span>자가용 실비 합계</span><b>${won(act)}원</b></div><div><span>열차·버스 기준 합계</span><b>${won(base)}원</b></div></div>`; })() : ''}
-    <div class="scroll"><table><tr><th>이름</th><th>소속</th><th>교통</th><th class="n">청구액</th><th>상태</th><th></th></tr>
+    <div class="scroll"><table><tr>${t.closed ? '' : `<th class="tck" style="width:36px"><input type="checkbox" id="rmAll" aria-label="미제출자 모두 고르기" ${shown.some(p => !p.claim) && shown.filter(p => !p.claim).every(p => S.rmSel?.has(p.emp_no)) ? 'checked' : ''}></th>`}<th>이름</th><th>소속</th><th>교통</th><th class="n">청구액</th><th>상태</th><th></th></tr>
       ${shown.map(p => { const cl = p.claim;
         const fl = cl?.status === '제출' ? flagsOf(p) : [];
         const menu = cl ? [`<button type="button" data-pdf="${cl.id}">청구서 PDF 보기</button>`,
@@ -282,8 +284,8 @@ function detailHtml() {
             cl.status === '보완요청' ? `<button type="button" data-notify="${esc(p.emp_no)}">보완요청 알림 문구</button>` : '',
             ['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : '',
             ['제출', '확인완료'].includes(cl.status) && !t.closed ? `<hr><button type="button" class="dz" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''].join('')
-          : t.closed ? '' : `<button type="button" class="dz" data-rm="${esc(p.emp_no)}" data-name="${esc(p.name)}">대상자에서 빼기</button>`;
-        return `<tr><td class="who">${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<span class="k">${esc(p.emp_no)}${p.activated ? '' : ', 앱 미가입'}</span></td>
+          : '';
+        return `<tr>${t.closed ? '' : `<td class="tck">${cl ? '' : `<input type="checkbox" data-rmsel="${esc(p.emp_no)}" aria-label="${esc(p.name)} 고르기" ${S.rmSel?.has(p.emp_no) ? 'checked' : ''}>`}</td>`}<td class="who">${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<span class="k">${esc(p.emp_no)}${p.activated ? '' : ', 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
           <td>${cl ? transOf(cl).map(tChip).join('') : ''}</td>
           <td class="n">${cl ? won(cl.totals?.total) + '원' : '-'}</td>
@@ -292,7 +294,7 @@ function detailHtml() {
             ${cl.status === '보완요청' ? `<div class="k">${esc(cl.fix_memo)}</div>` : ''}
             ${cl.notes ? `<div class="k">${esc(cl.notes).replace(/\n/g, '<br>')}</div>` : ''}
             <details class="k hist"><summary>처리 기록</summary>${hist(cl)}</details>` : '<span class="badge b-mute">미제출</span>'}</td>
-          <td class="act">${cl?.status === '제출' ? `<button type="button" class="btn sm" data-rv="${cl.id}">검토</button>` : cl ? `<button type="button" class="btn line sm" data-pdf="${cl.id}">PDF</button>` : ''}${menu ? `<details class="menu"><summary class="dots" aria-label="${esc(p.name)} 더보기" role="button">⋯</summary><div class="pop">${menu}</div></details>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="k">해당하는 사람이 없어요.</td></tr>'}
+          <td class="act">${cl?.status === '제출' ? `<button type="button" class="btn sm" data-rv="${cl.id}">검토</button>` : cl ? `<button type="button" class="btn line sm" data-pdf="${cl.id}">PDF</button>` : t.closed ? '' : `<button type="button" class="btn line sm dzb" data-rm="${esc(p.emp_no)}" data-name="${esc(p.name)}">제외</button>`}${menu ? `<details class="menu"><summary class="dots" aria-label="${esc(p.name)} 더보기" role="button">⋯</summary><div class="pop">${menu}</div></details>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="k">해당하는 사람이 없어요.</td></tr>'}
     </table></div></section>`;
 }
 
@@ -494,7 +496,13 @@ $('tabs').onclick = async e => {
 $('logout').onclick = async () => { await sb.auth.signOut(); location.href = '../app/'; };
 $('main').addEventListener('click', async e => {
   // 출장 목록 체크박스 (줄을 눌러 여는 것과 따로)
-  if (e.target.closest('td.tck') && !e.target.matches('input')) { e.target.closest('td.tck').querySelector('input').click(); return; }
+  if (e.target.closest('td.tck') && !e.target.matches('input')) { e.target.closest('td.tck').querySelector('input')?.click(); return; }
+  if (e.target.matches('input[data-rmsel], #rmAll')) {
+    const set = S.rmSel || (S.rmSel = new Set());
+    if (e.target.id === 'rmAll') [...document.querySelectorAll('input[data-rmsel]')].forEach(x => (e.target.checked ? set.add(x.dataset.rmsel) : set.delete(x.dataset.rmsel)));
+    else e.target.checked ? set.add(e.target.dataset.rmsel) : set.delete(e.target.dataset.rmsel);
+    return render();
+  }
   if (e.target.matches('input[data-tpick], #tAll')) {
     const set = new Set(S.tpick || []);
     if (e.target.id === 'tAll') [...document.querySelectorAll('input[data-tpick]')].forEach(x => (e.target.checked ? set.add(x.dataset.tpick) : set.delete(x.dataset.tpick)));
@@ -560,6 +568,13 @@ $('main').addEventListener('click', async e => {
   if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name, d.people.find(x => x.claim?.id === el.dataset.fix)?.claim?.rows);
   if (el.dataset.edit) return editDialog(el.dataset.edit, el.dataset.name);
   if (el.dataset.notify) { const p = d.people.find(x => x.emp_no === el.dataset.notify); return msgDialog('보완요청 알림 문구', fixMsg(p)); }
+  if (el.id === 'rmMany') {
+    const ids = [...(S.rmSel || [])].filter(e => d.people.some(p => p.emp_no === e && !p.claim)); if (!ids.length) return;
+    const names = ids.map(e => d.people.find(p => p.emp_no === e)?.name).join(', ');
+    if (!confirm(`${ids.length}명(${names})을 이 출장 대상자에서 제외할까요?`)) return;
+    await run(async () => { for (const e of ids) await api('admin.remove_member', { trip_id: d.trip.id, emp_no: e }); }, `${ids.length}명을 제외했어요`);
+    S.rmSel = new Set(); return reload();
+  }
   if (el.dataset.rm) { if (!confirm(`${el.dataset.name} 님을 이 출장 대상자에서 제외할까요?`)) return; await run(() => api('admin.remove_member', { trip_id: d.trip.id, emp_no: el.dataset.rm }), '제외했어요'); return reload(); }
   if (el.id === 'remind') return msgDialog('미제출자 알림 문구', remindMsg());
   if (el.id === 'bulk') return tripBulk();
