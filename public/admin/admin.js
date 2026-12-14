@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140742';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140742';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140745';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140745';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -1078,7 +1078,11 @@ const BULK_HEAD = ['입금은행', '입금계좌번호', '입금액', '예상예
 const BULK_GUIDE = ['[필수] 1. 입금은행에는 은행코드 및 은행명을 입력합니다.', '          예를들면 하나은행의 경우 "081" 혹은 "하나" 혹은 "하나은행"으로 입력하면 됩니다.',
   '[필수] 2. 입금계좌번호에는 구분자(-)를 제외한 숫자만 입력합니다.', '[필수] 3. 입금액에는 이체할 금액을 입력합니다.', '[선택] 4. 예상예금주는 입금계좌의 예금주를 입력합니다.',
   '          실제 예금주확인 결과와 비교하기 위한 항목입니다.', '          필요한 경우만 입력합니다.', '[선택] 5. 입금통장표시내용은 필요한 경우만 입력합니다.', '[선택] 6. 출금통장표시내용은 필요한 경우만 입력합니다.',
-  '[선택] 7. 메모는 필요한 경우만 입력합니다.', '[선택] 8. CMS코드는 필요한 경우만 입력합니다.', '[선택] 9. 송금 받는 분에게 이체내용을 SMS로 통지를 원하는 경우 미리 입력 할 수 있습니다.'];
+  '[선택] 7. 메모는 필요한 경우만 입력합니다.', '[선택] 8. CMS코드는 필요한 경우만 입력합니다.', '[선택] 9. 송금 받는 분에게 이체내용을 SMS로 통지를 원하는 경우 미리 입력 할 수 있습니다.',
+  '          이체결과에서 SMS통지를 별도 실행하셔야 송금내용이 통지됩니다.', '          구분자(-)를 제외한 숫자만 입력합니다.', '* Excel Sheet의 구조는 절대로 변경하지 마십시오.',
+  '* 입금은행, 입금계좌번호, 입금액은 필수입력사항입니다.', '* 입력을 마치신 후에는 "파일메뉴의 다른이름으로 저장"을 선택하신 후 파일형식을', '   Microsoft Office Excel 통합 문서 (*.xls) 또는 ',
+  '   CSV(쉼표로 분리) (*.csv) 또는 ', '   텍스트(탭으로 분리) (*.txt) ', ' 를 선택하십시오.', '* 양식다운로드한 엑셀파일을 닫아주십시요.',
+  '* 저장을 마치신후 파일이체등록에서 파일찾기를 하시면 됩니다.', '* 오류가 발생한건은 다운로드 후 수정하여 다시 저장하시기 바랍니다.'];
 async function bulkXls(list, file) {
   list = list.filter(c => Number(c.total) > 0);
   if (!list.length) return toast('이체할 청구가 없어요.');
@@ -1089,9 +1093,10 @@ async function bulkXls(list, file) {
   const label = prompt('통장에 찍힐 이름 (예: 대의원대회 → 받는 분 통장 "여비_대의원대회", 출금 통장 "여비_대의원대회_홍길동")', def); if (label == null) return;
   const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
   const tag = '여비' + (label.trim() ? '_' + label.trim() : '');
-  const aoa = [BULK_HEAD, ...ok.map(c => [String(c.bank).trim(), String(c.account).replace(/\D/g, ''), Math.round(Number(c.total)), c.holder || c.name || '', tag, `${tag}_${c.name || ''}`, null, null, null])];
-  const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [12, 18, 10, 10, 16, 22, 8, 8, 14].map(w => ({ wch: w }));
-  aoa.slice(1).forEach((_, i) => { const a = ws[X.utils.encode_cell({ r: i + 1, c: 1 })]; if (a) { a.t = 's'; a.z = '@'; } });   // 계좌번호: 앞자리 0이 사라지지 않게 글자로
+  // 하나은행 양식과 같게: 모든 칸을 글자(텍스트)로, 메모에는 출장 이름
+  const aoa = [BULK_HEAD, ...ok.map(c => [String(c.bank).trim(), String(c.account).replace(/\D/g, ''), String(Math.round(Number(c.total))), c.holder || c.name || '', tag, `${tag}_${c.name || ''}`, String(c.purpose || '').slice(0, 20), null, null])];
+  const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [2616, 4124, 4124, 4124, 3697, 3925, 3925, 2901, 3925].map(w => ({ wch: Math.round(w / 256) }));
+  aoa.slice(1).forEach((row, i) => row.forEach((_, c) => { const a = ws[X.utils.encode_cell({ r: i + 1, c })]; if (a) { a.t = 's'; a.z = '@'; } }));
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Sheet1'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[], ...BULK_GUIDE.map(t => ['', t])]), 'Sheet2');
   X.writeFile(wb, file.replace(/[\\/:*?"<>|]/g, '_'), { bookType: 'biff8' });
   toast(`${ok.length}명 ${won(ok.reduce((a, c) => a + Number(c.total), 0))}원 입금 목록을 만들었어요 (은행 대량이체 양식)`);
