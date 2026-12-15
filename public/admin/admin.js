@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150013';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150013';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150053';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150053';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -831,10 +831,10 @@ const rowFiles = (c, i) => c.files.filter(f => f.row_index === i);
 function rowHints(c, i) {
   const r = c.rows[i], h = [];
   if (r.transport === 'KTX' || r.transport === '버스') h.push(`승차권·영수증 금액이 운임 ${won(r.fare)}원과 같은지, 날짜(${md(r.date)})·구간이 맞는지`);
-  if (r.transport === '자차' && r.road === '고속도로') h.push(r.proofWith != null ? `${r.proofWith + 1}번 구간 사진에 이 구간 하이패스 내역도 함께 있는지` : `하이패스·통행영수증이 ${md(r.date)} ${r.origin} → ${r.destination} 구간인지`);
+  if (r.transport === '자차' && r.road === '고속도로') h.push(r.proofWith != null ? `${r.proofWith + 1}번 구간 사진에 이 구간 하이패스 내역도 함께 있는지` : `하이패스·통행영수증이 ${md(r.date)} ${esc(r.origin)} → ${esc(r.destination)} 구간인지`);
   if (r.transport === '자차' && r.road === '국도') h.push('주유 영수증 날짜·주유소가 출장일·이동 경로와 맞는지 (주유 영수증은 다른 구간에 있을 수 있어요)');
   if (c.files.some(f => f.kind === 'route' && f.row_index === i)) h.push(`길찾기 거리와 달라 올린 경로 증빙(네비 캡처)의 거리가 청구 거리 ${r.km}km와 맞는지`);
-  if (c.files.some(f => f.kind === 'base' && f.row_index === i)) h.push(`직원이 넣은 같은 구간 ${r.baseKind || '열차·버스'} 요금 ${won(r.baseFare)}원이 캡처 화면과 같은지`);
+  if (c.files.some(f => f.kind === 'base' && f.row_index === i)) h.push(`직원이 넣은 같은 구간 ${esc(r.baseKind || '열차·버스')} 요금 ${won(r.baseFare)}원이 캡처 화면과 같은지`);
   if (Number(r.etc) > 0) h.push(`통행료·주차비 영수증 합계가 ${won(r.etc)}원인지`);
   if (Number(r.lodging) > 0) h.push(`숙박 영수증 금액 ${won(r.lodging)}원과 숙박일(${md(r.date)})이 맞는지${r.lodgingReason ? ` · 상한 초과 사유: ${esc(r.lodgingReason)}` : ''}`);
   if (r.abroadFare) h.push(`영수증 금액이 ${won(r.fare || r.etc)}원인지`);

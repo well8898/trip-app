@@ -190,8 +190,8 @@ export function computeRows(input, trip, opts) {
         meals: 0, meal: 0, mealReason: '', lodging, preLodging: lodging, lodgingType, lodgingReason: String(r.lodgingReason || '').trim().slice(0, 100), lodgingPlace: String(r.lodgingPlace || '').trim().slice(0, 30),
         etc: 0, daily: 0, road: '', proofWith: null, dailyManual: null, needsProof: false, preNight: true };
     }
-    const origin = String(r.origin || '').trim(), destination = String(r.destination || '').trim();
-    const waypoint = splitWaypoints(r.waypoint).join(', ');
+    const origin = String(r.origin || '').trim().slice(0, 60), destination = String(r.destination || '').trim().slice(0, 60);
+    const waypoint = splitWaypoints(r.waypoint).map(w => w.slice(0, 60)).join(', ');
     if (!origin || !destination) throw new Error(n + '출발지와 도착지를 모두 입력해 주세요.');
     if (splitWaypoints(waypoint).length > RULES.MAX_WAYPOINTS) throw new Error(n + '경과지는 최대 ' + RULES.MAX_WAYPOINTS + '곳입니다.');
     const move = isMove({ origin, waypoint, destination });
