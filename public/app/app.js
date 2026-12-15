@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150137';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150137';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150141';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150141';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -743,7 +743,7 @@ function loginHtml() {
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>${err}
     <button type="button" class="btn" id="doAgree">동의하고 계속</button><button type="button" class="fix" id="logout" style="align-self:center">로그아웃</button>`;
   // 사번 입력 → PIN 키패드
-  if (!L.empOk) return `<h2>출장 여비 청구</h2><p class="sub">한국승강기안전공단노동조합</p>
+  if (!L.empOk) return `<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="한국승강기안전공단노동조합" class="brand"></picture><h2>출장 여비 청구</h2>
     <button type="button" class="firstcard" id="toFirst"><span class="fc-t">처음 사용하시나요? <b>가입하기</b></span><span class="fc-s">앱을 처음 쓰면 여기를 눌러 사번·이름을 확인하고 PIN 6자리를 만들어요.</span><span class="fc-go" aria-hidden="true">›</span></button>
     <label class="field"><span>이미 가입했다면 사번으로 로그인</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
     ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
