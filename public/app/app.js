@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150312';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150312';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150422';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150422';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -704,7 +704,7 @@ function homeHtml() {
     <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
       ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
       <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>
-    <p class="maker">한국승강기안전공단노동조합 출장여비 청구 · 만든 사람 이재익</p>`;
+    <p class="maker">© 2026 이재익</p>`;
 }
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -717,7 +717,7 @@ function tripHtml(t, view) {
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${String(c.notes || '').split('\n').filter(l => l.startsWith('담당자 수정')).map(l => `<div class="note warn">${esc(l)}</div>`).join('')}
     ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
-    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>'
+    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button><button type="button" class="btn ghost danger" id="delClaim">이 청구 지우기</button><p class="sub" style="text-align:center;margin-top:-4px">잘못 올렸다면 지우고 처음부터 다시 청구할 수 있어요.</p>'
       : ['제출', '보완요청'].includes(c.status) ? '<div class="note warn">출장이 마감되어 앱에서 고칠 수 없어요. 담당자에게 문의해 주세요.</div>'
       : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
 }
@@ -910,6 +910,11 @@ $('scr').addEventListener('click', async e => {
   if (el.id === 'morePast') { S.morePast = true; return render(); }
   if (el.id === 'home') { S.view = 'home'; await loadMe(); return render(); }
   if (el.dataset.trip) return openTrip(el.dataset.trip);
+  if (el.id === 'delClaim') {
+    if (!confirm('이 청구를 지울까요?\n올린 사진과 청구서 PDF도 함께 지워지고 되돌릴 수 없어요.\n지운 뒤에는 처음부터 다시 청구하면 돼요.')) return;
+    try { await api('delete_claim', { claim_id: S.tripView.claim.id }); } catch (e) { return toast(e.message); }
+    dropDraft(S.trip.id); S.view = 'home'; await loadMe(); render(); return toast('청구를 지웠어요. 다시 청구할 수 있어요.');
+  }
   if (el.id === 'redo') {   // 다시 제출하다 나갔으면 고치던 내용으로 이어서
     const c = S.tripView.claim, key = `${c.id}|${c.status}|${c.fix_memo || ''}`, d = loadDraft(S.trip.id);
     S.f = d && d.redoOf === key ? d : { ...formFromClaim(S.trip, c), redoOf: key };
