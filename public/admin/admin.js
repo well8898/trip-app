@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612140822';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612140822';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150013';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150013';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -101,7 +101,7 @@ function groupLoad(where, id) {
   });
   pickRefresh(where); toast(`'${g.name}'에서 ${n}명을 더했어요`);
 }
-const pickerHtml = (where, list) => `${where === 'grp' ? '' : groupBar(where)}<div class="acts" style="margin-bottom:6px"><label class="btn line sm">엑셀로 대상자 넣기 (이름·사번)<input type="file" data-memfile="${where}" accept=".xlsx,.xls,.csv" hidden></label><span class="k">사번 칸이 있으면 사번으로, 없으면 이름(소속)으로 맞춰요</span></div><div class="picker"><input class="in" id="pk_${where}" placeholder="이름 또는 사번을 입력하세요" autocomplete="off" enterkeyhint="done">
+const pickerHtml = (where, list) => `${where === 'grp' ? '' : groupBar(where)}<div class="acts" style="margin-bottom:6px"><label class="btn line sm">엑셀로 대상자 넣기 (이름·사번)<input type="file" data-memfile="${where}" accept=".xlsx,.xls,.csv" class="sr"></label><span class="k">사번 칸이 있으면 사번으로, 없으면 이름(소속)으로 맞춰요</span></div><div class="picker"><input class="in" id="pk_${where}" placeholder="이름 또는 사번을 입력하세요" autocomplete="off" enterkeyhint="done">
   <ul class="sugg" id="sg_${where}" hidden></ul></div>
   <div id="${pickBox(where)}">${matchHtml(list, where)}</div>`;
 function suggest(q, list) {
@@ -320,7 +320,7 @@ function staffTab() {
     </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section>
   <section class="panel"><h2>직원 명단 올리기</h2>
     <p class="k" style="margin:0">엑셀 파일을 고르거나, 엑셀에서 <b>사번 · 이름 · 소속</b> 세 칸을 복사해 붙여넣으세요. 저장 전에 바뀌는 내용을 먼저 보여 드려요.</p>
-    <label class="btn line" style="text-align:center">엑셀 파일 고르기 (.xlsx · .csv)<input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden></label>
+    <label class="btn line" style="text-align:center">엑셀 파일 고르기 (.xlsx · .csv)<input type="file" id="impFile" accept=".xlsx,.xls,.csv" class="sr"></label>
     <textarea class="in" id="impText" placeholder="20231234	홍길동	대전지사">${esc(S.impText || '')}</textarea>
     <button type="button" class="btn" id="impPrev">미리보기</button>
     ${p ? `<div class="card2">
@@ -565,7 +565,7 @@ $('main').addEventListener('click', async e => {
   if (el.id === 'rvStart') { const q = rvQueue(); return q.length ? openReview(q[0]) : null; }
   if (el.id === 'quick') return openQuick();
   if (el.dataset.undo) { await run(() => api('admin.set_status', { claim_id: el.dataset.undo, status: '제출' }), '확인 대기로 되돌렸어요'); return reload(); }
-  if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name, d.people.find(x => x.claim?.id === el.dataset.fix)?.claim?.rows);
+  if (el.dataset.fix) return fixDialog(el.dataset.fix, el.dataset.name, d.people.find(x => x.claim?.id === el.dataset.fix)?.claim?.rows, null, d.trip.name);
   if (el.dataset.edit) return editDialog(el.dataset.edit, el.dataset.name);
   if (el.dataset.notify) { const p = d.people.find(x => x.emp_no === el.dataset.notify); return msgDialog('보완요청 알림 문구', fixMsg(p)); }
   if (el.id === 'rmMany') {
@@ -605,11 +605,11 @@ $('main').addEventListener('click', async e => {
   // 직원
   if (el.id === 'impPrev') return previewImport();
   if (el.id === 'impSave') return saveImport();
-  if (el.id === 'joinMsg') return copy(`[출장 여비 앱 안내]\n출장 여비는 이제 앱으로 청구해요.\n앱 주소: ${appUrl()}\n→ [처음 사용]을 누르고 사번·이름을 넣은 뒤 숫자 6자리 PIN을 만드세요.\n휴대폰에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.`, '가입 안내 문구를 복사했어요');
+  if (el.id === 'joinMsg') return copy(`[출장 여비 앱 안내]\n출장 여비는 이제 앱으로 청구해요.\n앱 주소: ${appUrl()}\n→ [가입하기]을 누르고 사번·이름을 넣은 뒤 숫자 6자리 PIN을 만드세요.\n휴대폰에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.`, '가입 안내 문구를 복사했어요');
   if (el.dataset.reset) {
-    if (!confirm(`${el.dataset.name} 님의 PIN을 초기화할까요?\n잠금도 풀리고, 직원이 [처음 사용]으로 사번·이름을 넣고 PIN을 다시 만들면 돼요.`)) return;
+    if (!confirm(`${el.dataset.name} 님의 PIN을 초기화할까요?\n잠금도 풀리고, 직원이 [가입하기]으로 사번·이름을 넣고 PIN을 다시 만들면 돼요.`)) return;
     const r = await run(() => api('admin.reset_pin', { emp_no: el.dataset.reset }));
-    if (r) { await loadEmps(); render(); toast(`${r.name} 님 PIN을 초기화했어요. [처음 사용]으로 다시 가입하면 돼요.`); } return;
+    if (r) { await loadEmps(); render(); toast(`${r.name} 님 PIN을 초기화했어요. [가입하기]으로 다시 가입하면 돼요.`); } return;
   }
   // 설정
   if (el.id === 'fuelSync') { const r = await run(() => api('admin.sync_fuel')); if (r) toast(r.ok ? `오피넷 가격 ${r.saved}일치를 반영했어요` : r.error); await run(loadSettings); return render(); }
@@ -721,7 +721,7 @@ function deadlineDialog() {
 const dlText = t => { const d = t.deadline || addDays(t.end_date, 14); const [, m, dd] = d.split('-').map(Number); return `${m}월 ${dd}일`; };
 function remindMsg() {
   const t = S.detail.trip, miss = S.detail.people.filter(p => !p.claim);
-  return `[출장 여비 청구 안내]\n'${t.name}' 출장 여비를 아직 청구하지 않으셨어요.\n마감: ${dlText(t)}까지\n대상: ${miss.map(p => p.name).join(', ')}\n\n앱에서 청구해 주세요: ${appUrl()}\n(처음이면 [처음 사용]에서 사번·이름으로 가입)`;
+  return `[출장 여비 청구 안내]\n'${t.name}' 출장 여비를 아직 청구하지 않으셨어요.\n마감: ${dlText(t)}까지\n대상: ${miss.map(p => p.name).join(', ')}\n\n앱에서 청구해 주세요: ${appUrl()}\n(처음이면 [가입하기]에서 사번·이름으로 가입)`;
 }
 function fixMsg(p) {
   const t = S.detail.trip;
@@ -735,7 +735,7 @@ function msgDialog(title, text) {
   $('dlgGo').onclick = () => { copy($('msgText').value, '복사했어요'); dlg.close(); };
 }
 // ── 담당자 수정: 구간·금액·사진을 직접 고치고 사유를 남김 (청구서 PDF를 다시 만들고 처리 기록에 남음) ──
-const T_NAME = { KTX: 'KTX·기차', 버스: '버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '개인 차량 동승', 도보: '도보' };
+const T_NAME = { KTX: 'KTX·기차', 버스: '고속·시외버스', 자차: '자가용', 조합차량: '조합·법인 차량', 동승: '개인 차량 동승', 도보: '도보' };
 async function shrinkBlob(src, rotate = 0) {   // 사진을 긴 변 1100px JPEG로 (회전할 때도 씀)
   const bmp = await createImageBitmap(src);
   const k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
@@ -774,7 +774,7 @@ async function editDialog(id, name) {
           <span class="k">${f.kind === 'route' ? `경로 증빙 · ${(f.row_index ?? 0) + 1}번 구간` : esc(f.name)}</span>
           <span class="acts">${f.del ? `<button type="button" class="lk2" data-fdel="${i}">삭제 취소</button>` : `<button type="button" class="lk2" data-frot="${i}">↻ 회전</button><button type="button" class="lk2 bad" data-fdel="${i}">삭제</button>`}</span></div>`).join('')}
         ${E.add.map((a, i) => `<div class="et new"><img src="${esc(a.url)}" alt=""><span class="k">새로 추가 · ${esc(a.name)}</span><span class="acts"><button type="button" class="lk2 bad" data-adel="${i}">빼기</button></span></div>`).join('')}</div>
-      <label class="btn ghost sm" style="margin-top:8px">+ 영수증 사진 추가<input type="file" accept="image/*" multiple hidden id="eAdd"></label>
+      <label class="btn ghost sm" style="margin-top:8px">+ 영수증 사진 추가<input type="file" accept="image/*" multiple class="sr" id="eAdd"></label>
       <label class="field" style="margin-top:12px"><span>수정 사유 (필수 · 직원 화면과 청구서에 보여요)</span><input class="in" id="eReason" maxlength="200" placeholder="예: 운임을 승차권 금액 31,200원으로 정정"></label>
       <div class="acts" style="margin-top:12px"><button type="button" class="btn" id="eGo">저장하고 PDF 다시 만들기</button><button type="button" class="btn ghost" id="dlgX">닫기</button></div>`;
   };
@@ -932,7 +932,7 @@ async function carDecide(cid, decision, name, amt, box) {
 }
 // ── 보완요청: 구간·사유를 눌러 문장을 만들고 보냄 ──
 const FIX_REASONS = ['영수증 사진이 흐려요', '승차권·영수증이 없어요', '갈 때 하이패스 내역이 없어요', '올 때 하이패스 내역이 없어요', '주유 영수증이 없어요', '금액이 영수증과 달라요', '날짜가 출장일과 달라요', '숙박 영수증이 없어요'];
-function fixDialog(id, name, rows = null, after = null) {
+function fixDialog(id, name, rows = null, after = null, tripName = '') {
   const dlg = $('dlg'), pick = { rows: new Set(), why: new Set() };
   const memo = () => {
     const where = [...pick.rows].sort((a, b) => a - b).map(j => `${j + 1}번 구간(${md(rows[j].date)} ${rows[j].origin}→${rows[j].destination})`).join(', ');
@@ -962,8 +962,8 @@ function fixDialog(id, name, rows = null, after = null) {
       b.disabled = true;
       const ok = await run(() => api('admin.set_status', { claim_id: id, status: '보완요청', memo: m }));
       b.disabled = false; if (!ok) return;
-      const t = S.detail.trip;
-      await copy(`[출장 여비 보완요청]\n${name} 님, '${t.name}' 여비 청구에 보완요청이 있어요.\n내용: ${m}\n\n앱에서 고쳐서 다시 제출해 주세요: ${appUrl()}`, '보완요청을 보냈어요 · 직원에게 보낼 알림 문구를 복사했어요');
+      const tn = tripName || S.detail?.trip?.name || '출장';
+      await copy(`[출장 여비 보완요청]\n${name} 님, '${tn}' 여비 청구에 보완요청이 있어요.\n내용: ${m}\n\n앱에서 고쳐서 다시 제출해 주세요: ${appUrl()}`, '보완요청을 보냈어요 · 직원에게 보낼 알림 문구를 복사했어요');
       dlg.close();
       if (after) after(); else reload();
     }
@@ -1022,14 +1022,14 @@ document.addEventListener('click', async e => {
     if (RV.quick) { RV.quick.done.add(c.id); RV.c = null; reload(); return qDraw(); }
     return rvNext(c.id);
   }
-  if (ds.rvfix) return fixDialog(c.id, c.name, c.rows, () => (RV.quick ? (RV.quick.list = RV.quick.list.filter(x => x.id !== c.id), RV.c = null, reload(), qDraw()) : rvNext(c.id)));
+  if (ds.rvfix) return fixDialog(c.id, c.name, c.rows, () => (RV.quick ? (RV.quick.list = RV.quick.list.filter(x => x.id !== c.id), RV.c = null, reload(), qDraw()) : rvNext(c.id)), c.trip_name);
   if (ds.rvedit) { const id = c.id; await editDialog(id, c.name); $('dlg').addEventListener('close', () => rvLoad(id), { once: true }); return; }
   // 빠른 확인
   const Q = RV.quick; if (!Q) return;
   const qc = id => Q.list.find(x => x.id === id);
   if (ds.qok) { const r = await run(() => api('admin.set_status', { claim_id: ds.qok, status: '확인완료', quick: true }), `${qc(ds.qok).name} 님 확인완료`); if (r) { Q.done.add(ds.qok); reload(); qDraw(); } return; }
   if (ds.qmore) { RV.queue = []; return rvLoad(ds.qmore); }
-  if (ds.qfix) { const x = qc(ds.qfix); return fixDialog(x.id, x.name, x.rows, () => { Q.list = Q.list.filter(y => y.id !== x.id); reload(); qDraw(); }); }
+  if (ds.qfix) { const x = qc(ds.qfix); return fixDialog(x.id, x.name, x.rows, () => { Q.list = Q.list.filter(y => y.id !== x.id); reload(); qDraw(); }, x.trip_name); }
   if (ds.qall) {
     const left = Q.list.filter(x => !Q.done.has(x.id));
     if (!confirm(`남은 ${left.length}건을 확인완료로 바꿀까요?\n${left.map(x => x.name).join(', ')}`)) return;
@@ -1140,13 +1140,15 @@ function loginHtml(err) {
     <label class="field"><span>사번</span><input class="in" id="lEmp" inputmode="numeric" autocomplete="username"></label>
     <label class="field"><span>PIN</span><input class="in" id="lPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
     ${err ? `<div class="note bad">${esc(err)}</div>` : ''}<button type="button" class="btn" id="lGo">로그인</button>
-    <a href="../app/" class="k">처음이면 직원 앱에서 [처음 사용]으로 먼저 가입하세요</a></div>`;
+    <a href="../app/" class="k">처음이면 직원 앱에서 [가입하기]으로 먼저 가입하세요</a></div>`;
 }
 async function start(err) {
   const { data } = await sb.auth.getSession();
   if (!data.session) {
     $('main').innerHTML = loginHtml(err); $('tabs').hidden = true;
+    if (start.emp) { $('lEmp').value = start.emp; if (err) $('lPin').focus(); }   // PIN이 틀려도 사번은 그대로
     const go = async () => {
+      start.emp = $('lEmp').value.trim();
       try {
         const c = await api('login', { emp_no: $('lEmp').value.trim(), pin: $('lPin').value.trim() });
         const { error } = await sb.auth.signInWithPassword({ email: c.email, password: c.password });

@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612140822';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140822';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150013';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150013';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -35,7 +35,7 @@ async function api(action, body = {}) {
   const { data } = await sb.auth.getSession();
   const res = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY,
     ...(data.session ? { Authorization: 'Bearer ' + data.session.access_token } : {}) }, body: JSON.stringify({ action, ...body }) });
-  const j = await res.json().catch(() => ({ error: '서버 응답을 읽지 못했습니다. 인터넷 연결을 확인하세요.' }));
+  const j = await res.json().catch(() => ({ error: '서버 응답을 읽지 못했어요. 인터넷 연결을 확인해 주세요.' }));
   if (!res.ok || j.error) { const e = new Error(j.error || ('서버 오류 ' + res.status)); e.status = res.status; throw e; }
   return j;
 }
@@ -43,7 +43,7 @@ async function api(action, body = {}) {
 // 사진: 긴 변 1100px JPEG로 줄여서 내 임시 폴더(tmp/사번/)에 올림
 async function shrink(file) {
   const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) throw new Error('사진을 읽지 못했습니다. 다른 사진으로 해 보세요.');
+  if (!bmp) throw new Error('사진을 읽지 못했어요. 다른 사진으로 해 보세요.');
   const enc = (px, q) => {
     const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -59,7 +59,7 @@ async function upload(file, label) {
   const blob = await shrink(file);
   const path = `tmp/${S.me.emp_no}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
   const { error } = await sb.storage.from('claims').upload(path, blob, { contentType: 'image/jpeg' });
-  if (error) throw new Error('사진을 올리지 못했습니다: ' + error.message);
+  if (error) throw new Error('사진을 올리지 못했어요: ' + error.message);
   return { path, name: label, thumb: URL.createObjectURL(blob) };
 }
 
@@ -359,7 +359,7 @@ const ch = (key, items, cls = '', cur) => `<div class="choices ${cls}">${items.m
   `<button type="button" class="choice ${cls ? 'c' : ''}" data-k="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}"><span class="mk"></span><span>${esc(label ?? v)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`).join('')}</div>`;
 const placeList = () => `<datalist id="places">${[S.trip?.destination, ...S.branches.map(b => b.name)].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 const thumbs = (list, where) => list.length ? `<div class="thumbs">${list.map((p, i) => `<div class="thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}">` : esc(p.name)}<button type="button" data-del="${where}" data-i="${i}" aria-label="사진 빼기">×</button></div>`).join('')}</div>` : '';
-const photoBtn = (label, attr, done, multi = true) => `<label class="photo ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(label)}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요' + (multi ? ' (여러 장 가능)' : '')}<input type="file" accept="image/*" hidden ${multi ? 'multiple' : ''} ${attr}></label>`;
+const photoBtn = (label, attr, done, multi = true) => `<label class="photo ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(label)}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요' + (multi ? ' (여러 장 가능)' : '')}<input type="file" accept="image/*" class="sr" ${multi ? 'multiple' : ''} ${attr}></label>`;
 const sigSrc = () => S.me.signatureUrl || '';
 
 // ══ 처음 설정: 소속 · 계좌 · 서명 ══
@@ -381,7 +381,7 @@ function setupScreens() {
     { id: 'sign', t: '내 정보', ok: () => st.drawn || (st.keepSig && S.me.hasSignature),
       body: () => `<h2>서명을 해 주세요</h2><p class="sub">청구서 (서 명) 칸에 들어가요. 한 번 저장하면 계속 써요.</p>
         ${S.me.hasSignature && st.keepSig ? `<div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="저장된 서명">` : ''}<span>저장된 서명을 써요 <button type="button" class="fix" id="newSig">새로 하기</button></span></div>`
-          : `<div class="sig"><canvas id="pad"></canvas><span id="padHint">여기에 손가락으로 서명하세요</span></div><button type="button" class="fix" id="clearSig">지우고 다시</button>`}` },
+          : `<div class="sig"><canvas id="pad"></canvas><span id="padHint">여기에 손가락으로 서명해 주세요</span></div><button type="button" class="fix" id="clearSig">지우고 다시</button>`}` },
   ];
 }
 
@@ -410,7 +410,7 @@ function claimScreens() {
         <p class="hint" style="text-align:left">국외 출장은 담당자가 국외 출장으로 만든 출장에서 청구해요.</p>` },
     { id: 'plan', t: '일정', ok: () => f.legs.length > 0 && f.legs.every(l => l.origin.trim() && l.destination.trim()) && S.editLeg == null && (!preOn(f) || f.preNight.reason.trim().length >= 5),
       why: () => S.editLeg != null ? '수정 중인 구간을 [저장]해 주세요' : preOn(f) && f.preNight.reason.trim().length < 5 ? '전일 숙박 사유를 구체적으로 적어 주세요' : '모든 구간의 출발지와 도착지를 넣어 주세요',
-      body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]하세요.</p>
+      body: () => `<h2>일정이 맞나요?</h2><p class="sub">다른 곳을 들렀거나 다르게 다녀왔으면 그 구간을 [수정]해 주세요.</p>
         ${S.trip.rally ? '<div class="note ok"><b>집회 출장</b>: 집회 장소와 상관없이 근무지외 여비(일비·식비)로 지급해요. (사무규칙 제46조②)</div>' : ''}
         ${placeList()}<div class="legs">${f.legs.map((l, i) => legCard(l, i)).join('')}</div>
         <button type="button" class="btn line sm" id="addLeg">+ 구간 추가</button>
@@ -701,7 +701,9 @@ function tripHtml(t, view) {
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${String(c.notes || '').split('\n').filter(l => l.startsWith('담당자 수정')).map(l => `<div class="note warn">${esc(l)}</div>`).join('')}
     ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
-    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>' : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
+    ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button>'
+      : ['제출', '보완요청'].includes(c.status) ? '<div class="note warn">출장이 마감되어 앱에서 고칠 수 없어요. 담당자에게 문의해 주세요.</div>'
+      : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
 }
 
 // ── 로그인 (숫자 키패드 PIN) ──
@@ -751,7 +753,7 @@ function render() {
   $('cnt').textContent = ''; $('top').classList.remove('home');
   if (S.view === 'boot') { $('scr').innerHTML = '<div class="spin" role="status" aria-label="불러오는 중"></div>'; $('ttl').textContent = '출장 여비 청구'; return; }
   if (S.view === 'login') {
-    $('ttl').textContent = S.login.mode === 'login' ? '로그인' : '가입';
+    $('ttl').textContent = S.login.mode === 'login' ? '로그인' : S.login.mode === 'consent' ? '동의' : '가입';
     $('back').disabled = S.login.mode === 'login' && !S.login.empOk;
     $('scr').innerHTML = loginHtml(); return;
   }
@@ -768,7 +770,7 @@ function render() {
   $('ttl').textContent = s.t;
   $('cnt').textContent = `${S.cur + 1} / ${flow.length}`;
   $('bar').style.width = ((S.cur + 1) / flow.length * 100) + '%';
-  $('back').disabled = false;
+  $('back').disabled = S.view === 'setup' && S.cur === 0 && !profileDone();   // 첫 설정은 건너뛸 수 없음
   $('scr').innerHTML = s.body();
   $('next').textContent = s.id === 'review' ? (S.busy ? '제출하는 중…' : '제출하기') : s.id === 'sign' ? '저장하기' : '다음';
   refresh();
@@ -809,8 +811,10 @@ async function next() {
   S.cur++; saveDraft(); render(); scrollTop();
 }
 function back() {
+  if (S.view === 'setup' && S.cur === 0 && !profileDone()) return;
   if (S.view === 'login') {
     const L = S.login; L.err = ''; L.pin = '';
+    if (L.mode === 'consent') { sb.auth.signOut(); S.me = null; S.login = { mode: 'login', emp: L.emp || '', name: '', err: '', pin: '', empOk: false }; return render(); }
     if (L.mode === 'newpin2') L.mode = 'newpin'; else if (L.mode === 'newpin' || L.mode === 'first') L.mode = 'login'; else L.empOk = false;
     return render();
   }
@@ -890,7 +894,13 @@ $('scr').addEventListener('click', async e => {
   if (el.id === 'morePast') { S.morePast = true; return render(); }
   if (el.id === 'home') { S.view = 'home'; await loadMe(); return render(); }
   if (el.dataset.trip) return openTrip(el.dataset.trip);
-  if (el.id === 'redo') { S.f = formFromClaim(S.trip, S.tripView.claim); S.view = 'claim'; S.cur = 0; S.editLeg = null; render(); return; }
+  if (el.id === 'redo') {   // 다시 제출하다 나갔으면 고치던 내용으로 이어서
+    const c = S.tripView.claim, key = `${c.id}|${c.status}|${c.fix_memo || ''}`, d = loadDraft(S.trip.id);
+    S.f = d && d.redoOf === key ? d : { ...formFromClaim(S.trip, c), redoOf: key };
+    S.view = 'claim'; S.cur = 0; S.editLeg = null; render();
+    if (d && d.redoOf === key) toast('고치던 내용을 이어서 보여 드려요');
+    return;
+  }
   // 처음 설정
   if (el.id === 'newSig') { S.setup.keepSig = false; return render(); }
   if (el.id === 'clearSig') { S.setup.drawn = false; return render(); }
@@ -901,7 +911,12 @@ $('scr').addEventListener('click', async e => {
     if (S.view === 'setup') { if (k === 'region') { S.setup.region = v; if ((S.branches.find(b => b.name === S.setup.branch) || {}).region !== v) S.setup.branch = ''; } else if (k === 'branch') S.setup.branch = v; return render(); }
     const m = k.match(/^kmok(\d+)$/), lt = k.match(/^lt:(.+)$/); let m2;
     if (m) { const l = f.legs[+m[1]]; l.kmEdited = v === '달라요'; if (!l.kmEdited && l.kakaoKm != null) { l.km = l.kakaoKm; l.proof = l.proof?.kept ? l.proof : null; } }
-    else if (k === 'carroad') { carIdx(f).forEach(i => { if (f.legs[i].road !== v) f.legs[i].proofWith = null; f.legs[i].road = v; }); saveDraft(); return render(); }
+    else if (k === 'carroad') {   // 주유로 바꾸면 첫 구간 사진만 화면에 남으므로, 안 보이는 나머지 구간 사진은 정리
+      const ci = carIdx(f), cur = f.legs[ci[0]]?.road;
+      if (cur && cur !== v && v === '국도' && ci.slice(1).some(i => f.legs[i].receipts.length) && !confirm('주유 증빙으로 바꾸면 둘째 구간부터 올린 하이패스 사진은 지워져요. 바꿀까요?')) return render();
+      ci.forEach((i, n) => { if (f.legs[i].road !== v) { f.legs[i].proofWith = null; if (v === '국도' && n > 0) f.legs[i].receipts = []; } f.legs[i].road = v; });
+      saveDraft(); return render();
+    }
     else if ((m2 = k.match(/^road:(\d+)$/))) { f.legs[+m2[1]].road = v; saveDraft(); return render(); }
     else if ((m2 = k.match(/^bk:(\d+)$/))) { const l = f.legs[+m2[1]]; l.baseKind = v; l.baseAuto = false; if (v === '없음') { l.baseFare = ''; l.baseProof = null; } saveDraft(); return render(); }
     else if ((m2 = k.match(/^trans:(\d+)$/))) {   // 교통편: 첫 구간을 고르면 아직 안 고른 구간도 같게
@@ -1093,6 +1108,7 @@ async function loadMe() {
     S.me.signatureUrl = data?.signedUrl || '';
   }
 }
+const profileDone = () => !!(S.me && S.me.branch && S.me.account && S.me.hasSignature);
 function startSetup() {
   S.setup = { branch: S.me.branch || '', region: '', bank: S.me.bank || '', account: S.me.account || '', holder: S.me.holder || S.me.name, drawn: false, keepSig: true };
   S.view = 'setup'; S.cur = 0; render();
