@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150200';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150200';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150208';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150208';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -307,17 +307,6 @@ function staffTab() {
   const cnt = k => S.emps.filter(e => empState(e) === k).length;
   const p = S.imp;
   return `<div class="grid">
-  <section class="panel full"><h2>직원 ${S.emps.length}명</h2>
-    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
-    <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
-      ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
-    <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
-      ${list.slice(0, 400).map(e => { const s = empState(e);
-        return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
-        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
-        <td><div class="acts">${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="btn ghost sm" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>` : ''}
-          ${e.active && e.emp_no !== S.me?.emp_no ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
-    </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section>
   <section class="panel"><h2>직원 명단 올리기</h2>
     <p class="k" style="margin:0">엑셀 파일을 고르거나, 엑셀에서 <b>사번 · 이름 · 소속</b> 세 칸을 복사해 붙여넣으세요. 저장 전에 바뀌는 내용을 먼저 보여 드려요.</p>
     <label class="btn line" style="text-align:center">엑셀 파일 고르기 (.xlsx · .csv)<input type="file" id="impFile" accept=".xlsx,.xls,.csv" class="sr"></label>
@@ -340,6 +329,17 @@ function staffTab() {
     <div class="field"><span>대상자 — 이름이나 사번을 입력하고 고르거나, 엑셀에서 여러 명을 복사해 붙여넣으세요</span>${pickerHtml('grp', S.grpMatch)}</div>
     <button type="button" class="btn" id="grpSave">묶음 저장</button>
   </section>
+  <section class="panel full"><h2>직원 ${S.emps.length}명</h2>
+    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
+    <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
+      ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
+    <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
+      ${list.slice(0, 400).map(e => { const s = empState(e);
+        return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
+        <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
+        <td><div class="acts">${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="btn ghost sm" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>` : ''}
+          ${e.active && e.emp_no !== S.me?.emp_no ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
+    </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section>
 </div>`;
 }
 
