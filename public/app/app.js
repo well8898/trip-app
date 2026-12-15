@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150130';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150130';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150137';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150137';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -665,24 +665,33 @@ function homeHtml() {
   const rank = t => t.claim?.status === '보완요청' && !t.closed ? 0 : !t.claim && !t.closed ? 1 : 2;
   const list = [...S.trips].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? deadlineOf(a).localeCompare(deadlineOf(b)) : String(b.start_date).localeCompare(String(a.start_date))));
   const todo = list.filter(t => rank(t) < 2).length;
-  // 카드 왼쪽 동그라미: 보완요청 !, 미제출 D-n, 확인 중 …, 확인완료 ✓
-  const icon = t => { const c = t.claim;
-    if (!t.closed && c?.status === '보완요청') return '<span class="ico bad" aria-hidden="true">!</span>';
-    if (!t.closed && !c) { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return n < 0 ? '<span class="ico mute" aria-hidden="true">–</span>' : `<span class="ico" aria-hidden="true">D-${n}</span>`; }
-    if (c?.status === '확인완료' || c?.status === '마감') return '<span class="ico ok" aria-hidden="true">✓</span>';
-    return '<span class="ico mute" aria-hidden="true">…</span>'; };
-  const status = t => { const c = t.claim;
-    if (t.closed && !c) return '<span class="st">마감</span>';
-    if (!c) return `<span class="st ${due(t) === '마감일 지남' ? '' : 'due'}">미제출 · ${due(t)}${due(t) === '마감일 지남' ? ' (제출 가능)' : ''}</span>`;
-    return { '제출': '<span class="st">제출 · 확인 중</span>', '보완요청': '<span class="st bad">보완요청</span>', '확인완료': '<span class="st">확인완료</span>', '마감': '<span class="st">마감</span>' }[c.status] || ''; };
+  // 상태 칩 · 날짜/장소 줄 · 아래 할 일 줄
+  const chip = t => { const c = t.claim;
+    if (t.closed && !c) return '<span class="chip mute">마감</span>';
+    if (!c) return '<span class="chip todo">미제출</span>';
+    return { '제출': '<span class="chip mute">확인 중</span>', '보완요청': '<span class="chip warn">보완요청</span>', '확인완료': '<span class="chip ok">확인완료</span>', '마감': '<span class="chip mute">마감</span>' }[c.status] || ''; };
   const when = t => `${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''}`;
-  const card = t => `<button type="button" class="trip" data-trip="${t.id}"><span class="hd">${icon(t)}<span class="tx"><b>${esc(t.purpose)}</b>
-      <span>${status(t)} <span class="st">· ${when(t)} · ${esc(t.destination)}</span></span></span>${t.claim?.totals ? `<b style="flex:none;font-size:15px">${won(t.claim.totals.total)}</b>` : ''}</span>
-      ${t.claim?.status === '보완요청' && !t.closed ? `<span class="memo">${esc(t.claim.fix_memo || '담당자 메모를 확인해 주세요.')}</span><span class="pill">수정 후 재제출</span>` : ''}</button>`;
-  const now = list.filter(t => rank(t) < 2), past = list.filter(t => rank(t) === 2);
-  return `<h1>내 출장</h1><p class="sub">${todo ? `처리할 출장 ${todo}건 · ` : ''}${esc(S.me.name)} 님</p>
+  const meta = t => [when(t), esc(t.destination), t.claim?.totals ? won(t.claim.totals.total) : (!t.closed ? (due(t) === '마감일 지남' ? '마감일 지남 (제출 가능)' : due(t)) : '')].filter(Boolean).join(' · ');
+  const go = t => { const c = t.claim;
+    if (t.closed && !c) return ['마감된 출장', 'mute'];
+    if (!c) return ['청구하기', ''];
+    if (c.status === '보완요청' && !t.closed) return ['고쳐서 다시 내기', ''];
+    if (c.status === '제출') return ['제출 내용 보기', 'mute'];
+    return ['청구서 보기', 'mute']; };
+  const card = t => { const [g, gc] = go(t); return `<button type="button" class="trip trip2 ${gc}" data-trip="${t.id}">
+      <span class="t1"><b>${esc(t.purpose)}</b>${chip(t)}</span>
+      <span class="meta">${meta(t)}</span>
+      ${t.claim?.status === '보완요청' && !t.closed ? `<span class="memo">${esc(t.claim.fix_memo || '담당자 메모를 확인해 주세요.')}</span>` : ''}
+      <span class="go"><span>${g}</span><span aria-hidden="true">›</span></span></button>`; };
+  const fixes = list.filter(t => rank(t) === 0), notyet = list.filter(t => rank(t) === 1);
+  const checking = list.filter(t => rank(t) === 2 && t.claim?.status === '제출' && !t.closed);
+  const past = list.filter(t => rank(t) === 2 && !checking.includes(t));
+  const sect = (title, arr) => arr.length ? `<div class="sect">${title}</div>${arr.map(card).join('')}` : '';
+  return `<div class="homehd"><h1>내 출장</h1>${todo ? `<span class="cnt">할 일 ${todo}건</span>` : ''}</div><p class="sub">${esc(S.me.name)} 님</p>
     ${list.length ? '' : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
-    ${now.map(card).join('')}
+    ${sect('고쳐서 다시 내야 해요', fixes)}
+    ${sect('청구해야 해요', notyet)}
+    ${sect('확인 중', checking)}
     ${past.length ? `<div class="sect">지난 출장</div>${past.slice(0, S.morePast ? past.length : 5).map(card).join('')}
       ${past.length > 5 && !S.morePast ? `<button type="button" class="btn line sm" id="morePast">지난 출장 더 보기 (${past.length - 5}건)</button>` : ''}` : ''}
     <div class="sect">내 정보</div>
