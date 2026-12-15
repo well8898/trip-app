@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150053';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150053';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150113';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150113';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -402,17 +402,33 @@ async function payXlsx(rows, file) {
   ws['!cols'] = [11, 24, 10, 8, 12, 8, 18, 8, 9, 9, 9, 9, 8, 11].map(w => ({ wch: w }));
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '지급'); X.writeFile(wb, file);
 }
+// 차량 소모품비: 적용 시작일별 금액. 다음 시작일 전날까지 적용
+function consPanel() {
+  const L = S.cons || [], today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const cur = L.find(x => String(x.start_date) <= today);
+  const until = i => (i > 0 ? addDays(String(L[i - 1].start_date), -1) : '');
+  const when = (x, i) => (String(x.start_date) <= '2000-01-01' ? '처음부터' : esc(x.start_date) + '부터') + (until(i) ? ` ~ ${esc(until(i))}` : ' ~ 계속');
+  return `<section class="panel"><h2>차량 소모품비 (원/km)</h2>
+    <p class="k" style="margin:0">자가용 1km 단가에 더하는 금액이에요. <b>출장 첫날</b>에 적용되는 금액으로 계산해요. 지금 적용: <b>${cur ? won(cur.amount) + '원' : '-'}</b>
+    · 바꾸면 오피넷 자동 단가가 그 기간 금액으로 다시 계산돼요. 이미 낸 청구는 그대로이고, 다시 제출하거나 [내용 수정]할 때 새 금액이 들어가요.</p>
+    <table><tr><th>적용 기간</th><th class="n">소모품비</th><th>메모</th><th></th></tr>${L.map((x, i) => `<tr${x === cur ? ' style="font-weight:700"' : ''}><td>${when(x, i)}${x === cur ? ' <span class="badge b-ok">지금</span>' : ''}</td><td class="n">${won(x.amount)}원</td><td>${esc(x.note || '')}</td>
+      <td class="act">${L.length > 1 ? `<button type="button" class="btn ghost sm" data-consdel="${esc(x.start_date)}">삭제</button>` : ''}</td></tr>`).join('')}</table>
+    <div class="row3"><label class="field"><span>적용 시작일</span><input class="in" type="date" id="consDate"></label><label class="field"><span>소모품비 (원/km)</span><input class="in" id="consAmt" inputmode="numeric" placeholder="예: 110"></label><label class="field"><span>메모</span><input class="in" id="consNote" placeholder="예: 사무규칙 개정"></label></div>
+    <button type="button" class="btn" id="consSave">소모품비 저장</button>
+    <p class="k" style="margin:0">같은 시작일로 다시 저장하면 금액이 바뀌어요.</p></section>`;
+}
 function settingsTab() {
   const st = S.storage;
   const pct = st ? Math.min(100, st.total / st.limit * 100) : 0;
   return `<div class="grid"><section class="panel"><h2>유류대 단가 (원/km)</h2>
-    <p class="k" style="margin:0">매일 오피넷(한국석유공사)의 전국 보통휘발유 평균가격을 자동으로 받아요. 자가용 운임은 <b>출장 첫날</b>의 단가로 계산해요(그날 값이 없으면 바로 전 날짜 값). 단가 = 휘발유 평균가 ÷ 연비 10km + 차량 소모품비 106원</p>
+    <p class="k" style="margin:0">매일 오피넷(한국석유공사)의 전국 보통휘발유 평균가격을 자동으로 받아요. 자가용 운임은 <b>출장 첫날</b>의 단가로 계산해요(그날 값이 없으면 바로 전 날짜 값). 단가 = 휘발유 평균가 ÷ 연비 10km + 차량 소모품비(아래 표에서 그날 적용되는 금액)</p>
     <button type="button" class="btn line" id="fuelSync">지금 오피넷에서 받기</button>
     <table><tr><th>날짜</th><th class="n">단가</th><th>근거</th></tr>${(S.fuel || []).slice(0, S.fuelAll ? 999 : 10).map(r => `<tr><td>${esc(r.start_date)}</td><td class="n">${r.rate}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</table>
     ${(S.fuel || []).length > 10 && !S.fuelAll ? `<button type="button" class="btn line" id="fuelAll">전체 보기 (${S.fuel.length}건)</button>` : ''}
     <details><summary class="k">직접 입력 (오피넷 값을 고치거나 비어 있는 날짜를 채울 때)</summary>
     <div class="row3"><input class="in" type="date" id="fuelDate"><input class="in" id="fuelRate" inputmode="numeric" placeholder="단가(원/km)"><input class="in" id="fuelNote" placeholder="메모"></div>
     <button type="button" class="btn" id="fuelSave">단가 저장</button><p class="k" style="margin:0">직접 넣은 날짜는 오피넷 값으로 덮어쓰지 않아요.</p></details></section>
+    ${consPanel()}
     <section class="panel"><h2>앱 주소</h2><p class="k" style="margin:0">직원에게 이 주소를 보내 주세요. 휴대폰에서 열고 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
       <input class="in" readonly value="${esc(appUrl())}"><button type="button" class="btn line" id="copyUrl">주소 복사</button></section>
     <section class="panel"><h2>사진·PDF 보관함</h2>
@@ -469,8 +485,8 @@ function reviewTab() {
     </table></div></section>`;
 }
 async function loadSettings() {
-  const [{ data }, st, au] = await Promise.all([sb.from('fuel_rates').select('*').order('start_date', { ascending: false }), api('admin.storage').catch(() => null), api('admin.audit').catch(() => ({ log: [] }))]);
-  S.fuel = data || []; S.storage = st; S.audit = au.log;
+  const [{ data }, st, au, cs] = await Promise.all([sb.from('fuel_rates').select('*').order('start_date', { ascending: false }), api('admin.storage').catch(() => null), api('admin.audit').catch(() => ({ log: [] })), api('admin.consumables').catch(() => ({ list: [] }))]);
+  S.fuel = data || []; S.storage = st; S.audit = au.log; S.cons = cs.list || [];
 }
 // 바깥 라이브러리 (필요할 때만): 엑셀 SheetJS, 압축 JSZip
 const libs = {};
@@ -614,6 +630,20 @@ $('main').addEventListener('click', async e => {
   // 설정
   if (el.id === 'fuelSync') { const r = await run(() => api('admin.sync_fuel')); if (r) toast(r.ok ? `오피넷 가격 ${r.saved}일치를 반영했어요` : r.error); await run(loadSettings); return render(); }
   if (el.id === 'fuelAll') { S.fuelAll = true; render(); return; }
+  if (el.id === 'consSave') {
+    const d = $('consDate').value, a = $('consAmt').value.replace(/[^\d]/g, '');
+    if (!d || !a) return toast('적용 시작일과 금액을 넣어 주세요.');
+    if (!confirm(`${d}부터 차량 소모품비를 ${won(+a)}원/km로 할까요?`)) return;
+    const r = await run(() => api('admin.set_consumable', { start_date: d, amount: +a, note: $('consNote').value }));
+    if (r) toast(`저장했어요${r.recalculated ? ` · 단가 ${r.recalculated}일치를 다시 계산했어요` : ''}`);
+    await run(loadSettings); render(); return;
+  }
+  if (el.dataset.consdel) {
+    if (!confirm(`${el.dataset.consdel}부터 적용하던 소모품비를 지울까요? 그 기간은 앞 기간의 금액으로 계산돼요.`)) return;
+    const r = await run(() => api('admin.del_consumable', { start_date: el.dataset.consdel }));
+    if (r) toast('지웠어요');
+    await run(loadSettings); render(); return;
+  }
   if (el.id === 'fuelSave') { await run(() => api('admin.set_fuel', { start_date: $('fuelDate').value, rate: $('fuelRate').value, note: $('fuelNote').value }), '저장했어요'); await run(loadSettings); return render(); }
   if (el.id === 'copyUrl') return copy(appUrl(), '주소를 복사했어요');
 });

@@ -147,7 +147,12 @@ export const isMove = r => !(norm(r.origin) === norm(r.destination) && !splitWay
 
 // 자가용 1km 단가 = 보통휘발유 평균가 ÷ 연비 10km + 차량 소모품비 (사무규칙 별지 서식)
 export const CAR_CONSUMABLE = 106;
-export const carRate = price => Math.round(price / 10 + CAR_CONSUMABLE);
+export const carRate = (price, consumable = CAR_CONSUMABLE) => Math.round(price / 10 + consumable);
+// 기간별 소모품비 [{start_date, amount}] 중 그날 유효한 값 (없으면 기본 106원)
+export function consumableFor(list, date) {
+  const hit = (list || []).filter(x => String(x.start_date) <= String(date)).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)))[0];
+  return hit ? Number(hit.amount) : CAR_CONSUMABLE;
+}
 
 // 유류대: 출장 시작일 기준 가장 최근 단가
 export function fuelRateFor(rates, day) {
