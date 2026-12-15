@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150155';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150155';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150200';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150200';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -614,27 +614,35 @@ function reviewScreen() {
   if (p.error) return `<h2>고칠 곳이 있어요</h2><div class="note bad" role="alert">${esc(p.error)}</div>${jumpBtn(p.error)}`;
   const t = p.totals, inner = f.category === INNER, warn = catWarn(f, p);
   const photos = photoCount(f), needRc = needReceipt(f);
-  return `<h2>청구 내용 확인</h2><p class="sub">${esc(S.trip.purpose)} · ${md(S.trip.start_date)}${S.trip.end_date !== S.trip.start_date ? ' ~ ' + md(S.trip.end_date) : ''}</p>
-    <div class="total"><span>청구 금액</span><strong>${won(t.total)}</strong><small>${t.km}km · 영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</small></div>
-    <label class="agree"><input type="checkbox" id="noDouble" ${f.noDouble ? 'checked' : ''}><span>이 출장의 여비를 공단에서 따로 받지 않았어요. (사무규칙 제11조⑥ 이중 지급 금지)</span></label>
+  const legsN = f.legs.filter(l => l.proof).length;
+  const days = new Set(p.rows.filter(r => r.daily > 0).map(r => r.date)).size;
+  const meals = p.rows.reduce((a, r) => a + (r.meals || 0), 0), nights = p.rows.filter(r => r.lodging > 0).length;
+  const kinds = [...new Set(p.rows.filter(r => r.transport).map(r => tl(r.transport)))].join('·');
+  const line = (label, sub, amt, go) => `<div class="bl"><span class="lb">${label}${sub ? `<small>${sub}</small>` : ''}</span><b>${amt}</b>${go ? `<button type="button" class="fix" ${go}>수정</button>` : '<span class="fixsp"></span>'}</div>`;
+  return `<h2>이대로 제출할까요?</h2><p class="sub">${esc(S.trip.purpose)} · ${md(S.trip.start_date)}${S.trip.end_date !== S.trip.start_date ? ' ~ ' + md(S.trip.end_date) : ''}</p>
     ${warn ? `<div class="note bad" role="alert">${esc(warn)}</div><button type="button" class="btn line sm" data-go="cat">구분 수정</button>` : ''}
+    ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
+    ${needRc && !photos ? '<div class="note bad">KTX·버스·자가용 구간이 있어서 운임 영수증이 1장 이상 필요해요.</div>' : ''}
     ${carSummary(f, p)}
     ${p.tooShort ? '<div class="note warn">왕복 2km 이내 근거리 출장이라 근무지내 여비가 없어요 (여비규정 제8조⑧). 실제로 쓴 비용이 있으면 담당자에게 영수증을 내세요.</div>' : ''}
-    <details class="card"><summary><b>구간 ${p.rows.filter(r => r.transport).length}개</b> <span class="k">(눌러서 보기)</span></summary><div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
-      ${p.rows.map(r => `<tr><td>${md(r.date)}</td><td>${esc(r.origin)}${r.waypoint ? ' → ' + esc(r.waypoint) : ''} → ${esc(r.destination)}</td><td>${esc(r.transport ? tl(r.transport) : '-')}</td><td class="n">${r.km || ''}</td><td class="n">${r.fare ? r.fare.toLocaleString('ko-KR') : ''}</td></tr>`).join('')}
-    </table></div></details>
+    <div class="bill">
+      ${line('운임', esc(kinds || '없음'), won(t.fare), 'data-go="trans"')}
+      ${line('일비', `${days}일${p.unionCar ? ' · 조합·법인 차량 이용일 1만원 감액' : ''}`, won(t.daily), '')}
+      ${inner ? '' : line('식비', `${meals}끼`, won(t.meal), 'data-go="meals"')}
+      ${line('숙박비', nights ? `${nights}박` : '숙박 없음', won(t.lodging), '')}
+      ${t.etc ? line('기타', '통행료 등', won(t.etc), '') : ''}
+      <div class="btot"><span>청구 합계</span><strong>${won(t.total)}</strong></div>
+    </div>
+    <div class="note info">담당자가 검토하면서 규정에 맞게 금액을 고칠 수 있어요. 고치면 출장 목록에서 바뀐 내용과 사유를 볼 수 있어요.</div>
     <div class="sum">
       <div class="l"><span>구분</span><b>${esc(f.category)}${inner ? ' · ' + esc(f.innerHours) : ''}</b><button type="button" class="fix" data-go="cat">수정</button></div>
       <div class="l"><span>이동거리</span><b>${t.km}km</b></div>
-      <div class="l"><span>운임</span><b>${won(t.fare)}</b><button type="button" class="fix" data-go="trans">수정</button></div>
-      <div class="l"><span>일비</span><b>${won(t.daily)}${p.unionCar ? ' (조합·법인 차량 이용일 1만원 감액)' : ''}</b></div>
-      ${inner ? '' : `<div class="l"><span>식비</span><b>${won(t.meal)}</b><button type="button" class="fix" data-go="meals">수정</button></div>`}
-      <div class="l"><span>숙박비</span><b>${won(t.lodging)}</b></div>
-      ${t.etc ? `<div class="l"><span>기타(통행료 등)</span><b>${won(t.etc)}</b></div>` : ''}
-      <div class="l"><span>운임청구사유</span><b style="font-size:13.5px">${esc(fareReasonOf(f) || '-')}</b></div>
-      <div class="l"><span>증빙 사진</span><b>영수증 ${photos}장 · 경로 ${f.legs.filter(l => l.proof).length}장</b></div>
+      ${fareReasonOf(f) ? `<div class="l"><span>운임 청구 사유</span><b style="font-size:13.5px">${esc(fareReasonOf(f))}</b></div>` : ''}
+      <div class="l"><span>증빙 사진</span><b>영수증 ${photos}장 · 경로 ${legsN}장</b></div>
+      <details class="lg"><summary><span>구간 ${p.rows.filter(r => r.transport).length}개</span><span class="k">펼쳐 보기</span></summary><div class="scroll"><table class="mini"><tr><th>일자</th><th>구간</th><th>교통</th><th class="n">km</th><th class="n">운임</th></tr>
+        ${p.rows.map(r => `<tr><td>${md(r.date)}</td><td>${esc(r.origin)}${r.waypoint ? ' → ' + esc(r.waypoint) : ''} → ${esc(r.destination)}</td><td>${esc(r.transport ? tl(r.transport) : '-')}</td><td class="n">${r.km || ''}</td><td class="n">${r.fare ? r.fare.toLocaleString('ko-KR') : ''}</td></tr>`).join('')}
+      </table></div></details>
     </div>
-    ${needRc && !photos ? '<div class="note bad">KTX·버스·자가용 구간이 있어서 운임 영수증이 1장 이상 필요해요.</div>' : ''}
     <div class="sum">
       <div class="l"><span>근무하는 소속</span><b>${esc(f.branch)}</b><button type="button" class="fix" data-go="plan">수정</button></div>
       <div class="l"><span>입금 계좌</span><b>${esc(f.bank)} ${esc(f.account)} (${esc(f.holder)})</b><button type="button" class="fix" id="editAcct">수정</button></div>
@@ -643,10 +651,8 @@ function reviewScreen() {
       <label class="field"><span>은행</span><input class="in" id="f_bank" value="${esc(f.bank)}"></label>
       <label class="field"><span>계좌번호</span><input class="in" id="f_account" inputmode="numeric" value="${esc(f.account)}"></label>
       <label class="field"><span>예금주 <small class="k">(본인 이름 계좌만 · 다르면 담당자가 확인해요)</small></span><input class="in" id="f_holder" value="${esc(f.holder)}"></label></div>
-    <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요</span></div>
-    ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>${jumpBtn(S.error)}` : ''}
-    <p class="sub">제출하면 [별지 서식 제1호] 청구서 PDF가 만들어져 담당자에게 가요.</p>
-    <div class="note warn">제출한 내용은 담당자가 검토한 뒤 규정에 맞게 수정할 수 있어요. 수정되면 출장 목록에서 바뀐 내용과 사유를 볼 수 있어요.</div>`;
+    <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요. 제출하면 청구서 PDF가 만들어져 담당자에게 가요.</span></div>
+    <label class="agree must"><input type="checkbox" id="noDouble" ${f.noDouble ? 'checked' : ''}><span><b>마지막 확인</b> 이 출장의 여비를 공단에서 따로 받지 않았어요. (사무규칙 제11조⑥ 이중 지급 금지)</span></label>`;
 }
 // 오류 문구에 'n번째 구간'이 있으면 그 화면으로 가는 버튼
 function jumpBtn(msg) {

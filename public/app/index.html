@@ -255,6 +255,29 @@ button{touch-action:manipulation}
 .trip2.mute .go{color:var(--muted);font-weight:500}
 
 .brand{display:block;height:30px;width:auto;margin:6px 4px 10px}
+/* 확인·제출 (시안) */
+.bill{background:var(--paper);border:1.5px solid var(--line);border-radius:18px;overflow:hidden}
+.bill .bl{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.bill .lb{flex:1;min-width:0}
+.bill .lb small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px}
+.bill b{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.bill .fixsp{width:30px;flex:none}
+.bill .fix{width:30px;flex:none;text-align:right}
+.btot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:16px;background:var(--pick)}
+.btot span{font-weight:700}
+.btot strong{font-size:28px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.fix{text-decoration:none;font-weight:600;font-size:13.5px}
+.note.info{background:var(--pick);border:0;color:var(--ink)}
+.sum details.lg{padding:11px 14px}
+.sum details.lg summary{display:flex;justify-content:space-between;cursor:pointer;list-style:none;font-size:15px}
+.sum details.lg summary::-webkit-details-marker{display:none}
+.sum details.lg summary .k{color:var(--navy);font-size:13.5px;font-weight:600}
+.sum details.lg[open] summary .k{visibility:hidden}
+.sum details.lg .scroll{margin-top:8px}
+.agree.must{border-color:var(--warn);background:var(--warn-soft)}
+.agree.must:has(input:checked){border-color:var(--ok);background:var(--ok-soft)}
+.agree.must b{display:block;font-size:14px;color:var(--ink)}
+
 /* 파일 고르기: 눈에는 안 보여도 키보드·스크린리더로 쓸 수 있게 */
 input.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
 label:has(>input.sr){position:relative}
@@ -271,6 +294,6 @@ label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outlin
   <div class="foot" id="foot" hidden><div class="info" id="info" hidden></div><button type="button" class="btn" id="next">다음</button><div class="hint" id="hint" role="status"></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=202612150155"></script>
+<script type="module" src="app.js?v=202612150200"></script>
 </body>
 </html>
