@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150422';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150422';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612150432';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612150432';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -283,7 +283,8 @@ function detailHtml() {
             cl.photos_archived ? '' : `<button type="button" data-edit="${cl.id}" data-name="${esc(p.name)}">내용 수정</button><button type="button" data-remake="${cl.id}">PDF 다시 만들기</button>`,
             cl.status === '보완요청' ? `<button type="button" data-notify="${esc(p.emp_no)}">보완요청 알림 문구</button>` : '',
             ['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : '',
-            ['제출', '확인완료'].includes(cl.status) && !t.closed ? `<hr><button type="button" class="dz" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : ''].join('')
+            ['제출', '확인완료'].includes(cl.status) && !t.closed ? `<hr><button type="button" class="dz" data-fix="${cl.id}" data-name="${esc(p.name)}">보완요청</button>` : '',
+            cl.paid_on ? '' : `<hr><button type="button" class="dz" data-delclaim="${cl.id}" data-name="${esc(p.name)}">청구 삭제</button>`].join('')
           : '';
         return `<tr>${t.closed ? '' : `<td class="tck">${cl ? '' : `<input type="checkbox" data-rmsel="${esc(p.emp_no)}" aria-label="${esc(p.name)} 고르기" ${S.rmSel?.has(p.emp_no) ? 'checked' : ''}>`}</td>`}<td class="who">${cl ? `<button type="button" class="lk2" data-rv="${cl.id}"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}<span class="k">${esc(p.emp_no)}${p.activated ? '' : ', 앱 미가입'}</span></td>
           <td>${esc(cl?.branch || p.branch || '-')}${cl && cl.branch_registered && cl.branch !== cl.branch_registered ? ' <span class="badge b-due">소속 변경</span>' : ''}</td>
@@ -575,6 +576,11 @@ $('main').addEventListener('click', async e => {
   }
   // 현황 처리
   if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
+  if (el.dataset.delclaim) {
+    if (!confirm(`${el.dataset.name}님의 청구를 지울까요?\n올린 사진과 청구서 PDF도 함께 지워지고 되돌릴 수 없어요.\n대상자에는 남아서 다시 청구할 수 있어요.`)) return;
+    const r = await run(() => api('admin.delete_claim', { claim_id: el.dataset.delclaim }), '청구를 지웠어요');
+    if (r) reload(); return;
+  }
   if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
   if (el.dataset.car) { if (await carDecide(el.dataset.cid, el.dataset.car, el.dataset.name, el.dataset.amt, el.closest('.carcmp2'))) reload(); return; }
   if (el.dataset.rv) return openReview(el.dataset.rv);

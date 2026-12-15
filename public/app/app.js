@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150422';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150422';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150432';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150432';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -704,7 +704,7 @@ function homeHtml() {
     <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
       ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
       <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>
-    <p class="maker">© 2026 이재익</p>`;
+    <p class="maker">제4대 집행부 총무국장 이재익</p>`;
 }
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
