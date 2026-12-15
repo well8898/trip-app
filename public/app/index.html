@@ -178,6 +178,67 @@ table.mini th{color:var(--muted);font-weight:500}
 table.mini td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{overflow-x:auto}
 
+/* ── 새 디자인 (전체 시안 반영) ── */
+:root{--ease-out:cubic-bezier(.23,1,.32,1)}
+button,.choice,.photo,.trip,label.photo{-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation}
+.btn,.choice,.key{user-select:none;-webkit-user-select:none}
+/* 버튼 */
+.btn{border-radius:16px;min-height:54px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid transparent;transition:transform 160ms var(--ease-out),background-color 160ms ease}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn:disabled{opacity:1;background:var(--line);color:var(--muted)}
+.btn.line{background:transparent;color:var(--navy);border:1.5px solid var(--navy)}
+.btn.ghost{background:transparent;color:var(--navy);border:0;min-height:44px;font-weight:500;font-size:15px}
+.btn.sm{min-height:40px;padding:0 14px;display:inline-flex;border-radius:12px}
+.foot .hint{order:-1}.foot .info{order:-2}
+.pill{border-radius:14px}
+/* 카드 공통: 흰 카드 + 얇은 테두리 */
+.card,.trip,.group,.leg,.day,.sum,.cleg,.agree,.pinnote{border:1.5px solid var(--line);border-radius:18px}
+.card,.group,.day,.sum,.cleg{border-radius:18px}
+.trip{transition:transform 160ms var(--ease-out),border-color 120ms ease}
+.trip:active{transform:scale(.98)}
+.trip:hover{border-color:var(--line)}
+.leg.edit{border-color:var(--navy)}
+/* 선택 카드: 체크 표시 */
+.choice{border-color:var(--line);border-radius:16px;min-height:56px;transition:transform 160ms var(--ease-out),border-color 120ms ease,background-color 120ms ease}
+.choice:active{transform:scale(.98)}
+.choice .mk{width:22px;height:22px;position:relative;transition:background-color 120ms ease,border-color 120ms ease}
+.choice[aria-pressed="true"] .mk{border:2px solid var(--navy);background:var(--navy)}
+.choice .mk::after{content:"";position:absolute;inset:0;background:var(--on);opacity:0;transform:scale(.6);transition:opacity 120ms ease,transform 160ms var(--ease-out);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.3l3 3 6-6.6' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.3l3 3 6-6.6' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat}
+.choice[aria-pressed="true"] .mk::after{opacity:1;transform:scale(1)}
+/* 사진 올리기: 아이콘 카드 */
+.photo{display:flex;align-items:center;gap:12px;place-items:initial;text-align:left;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;min-height:64px;font-size:13px;transition:transform 160ms var(--ease-out)}
+.photo:active{transform:scale(.98)}
+.photo .ptx{display:grid;gap:1px}
+.photo b{color:var(--ink);font-size:15px}
+.photo .pic{width:40px;height:40px;border-radius:12px;background:var(--pick);flex:none;position:relative}
+.photo .pic::after{content:"";position:absolute;inset:10px;background:var(--navy);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2.5 6.5h3l1.5-2h6l1.5 2h3v10h-15z' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='11.3' r='3' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E") center/100% no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2.5 6.5h3l1.5-2h6l1.5 2h3v10h-15z' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='11.3' r='3' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E") center/100% no-repeat}
+.photo.done{border-color:var(--ok);background:var(--ok-soft);color:var(--muted)}
+.photo.done .pic{background:var(--ok)}
+.photo.done .pic::after{background:#fff;
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 10.5l3.5 3.5 7.5-8' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 10.5l3.5 3.5 7.5-8' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .photo.done .pic::after{background:#121019}}
+:root[data-theme="dark"] .photo.done .pic::after{background:#121019}
+/* 안내 상자 */
+.note{border-radius:14px;font-size:14px;line-height:1.55}
+.note:not(.warn):not(.ok):not(.bad){border:1.5px solid var(--line)}
+.note.warn{color:var(--warn)}
+/* 금액 */
+.sum .l b{font-variant-numeric:tabular-nums}
+.total{background:var(--pick);color:var(--ink);border-radius:18px;border:1.5px solid var(--navy)}
+.total span,.total small{opacity:1;color:var(--muted)}
+.total strong{color:var(--navy);font-weight:800;letter-spacing:-.01em}
+/* 입력칸 */
+.in:focus{border-color:var(--navy);outline:none;box-shadow:0 0 0 3px var(--pick)}
+/* 마우스 있는 화면에서만 올림 효과 */
+@media (hover:hover) and (pointer:fine){.choice:hover,.photo:hover,.trip:hover{border-color:var(--navy)}.btn.line:hover{background:var(--pick)}}
+@media (prefers-reduced-motion:reduce){.btn,.choice,.photo,.trip,.choice .mk::after{transition-property:opacity,background-color,border-color,color}.btn:active,.choice:active,.photo:active,.trip:active{transform:none}}
+
 /* 파일 고르기: 눈에는 안 보여도 키보드·스크린리더로 쓸 수 있게 */
 input.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
 label:has(>input.sr){position:relative}
@@ -194,6 +255,6 @@ label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outlin
   <div class="foot" id="foot" hidden><div class="info" id="info" hidden></div><button type="button" class="btn" id="next">다음</button><div class="hint" id="hint" role="status"></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=202612150113"></script>
+<script type="module" src="app.js?v=202612150125"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150113';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150113';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612150125';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612150125';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -359,7 +359,7 @@ const ch = (key, items, cls = '', cur) => `<div class="choices ${cls}">${items.m
   `<button type="button" class="choice ${cls ? 'c' : ''}" data-k="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}"><span class="mk"></span><span>${esc(label ?? v)}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`).join('')}</div>`;
 const placeList = () => `<datalist id="places">${[S.trip?.destination, ...S.branches.map(b => b.name)].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 const thumbs = (list, where) => list.length ? `<div class="thumbs">${list.map((p, i) => `<div class="thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}">` : esc(p.name)}<button type="button" data-del="${where}" data-i="${i}" aria-label="사진 빼기">×</button></div>`).join('')}</div>` : '';
-const photoBtn = (label, attr, done, multi = true) => `<label class="photo ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(label)}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요' + (multi ? ' (여러 장 가능)' : '')}<input type="file" accept="image/*" class="sr" ${multi ? 'multiple' : ''} ${attr}></label>`;
+const photoBtn = (label, attr, done, multi = true) => `<label class="photo ${done ? 'done' : ''}"><span class="pic" aria-hidden="true"></span><span class="ptx"><b>${esc(label)}${done ? ' 올림' : ''}</b>${done ? '더 올리려면 누르세요' : '찍거나 앨범에서 고르세요' + (multi ? ' (여러 장 가능)' : '')}</span><input type="file" accept="image/*" class="sr" ${multi ? 'multiple' : ''} ${attr}></label>`;
 const sigSrc = () => S.me.signatureUrl || '';
 
 // ══ 처음 설정: 소속 · 계좌 · 서명 ══
