@@ -17,12 +17,12 @@ function count(v, max, message) {
 
 export function activityCheck(a) {
   if (!ACT_ROLES.includes(a.role)) throw new Error('지부 활동비는 지부장·대의원만 청구할 수 있어요');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text(a.date))) throw new Error('활동 일자를 선택해 주세요');
-  if (!text(a.place)) throw new Error('활동 장소를 입력해 주세요');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text(a.date))) throw new Error('활동 일자를 골라 주세요');
+  if (!text(a.place)) throw new Error('활동 장소를 넣어 주세요');
   const people = count(a.people, 999, '참석 인원(조합원만)을 1명에서 999명 사이로 입력해 주세요');
-  if (!text(a.content)) throw new Error('활동 내용을 입력해 주세요');
+  if (!text(a.content)) throw new Error('활동 내용을 넣어 주세요');
   const amount = count(a.amount, 99999999, '금액을 1원에서 99,999,999원 사이 숫자로 입력해 주세요');
-  if (!(a.proofs >= 1) && text(a.typed).length < 10) throw new Error('활동 증빙 사진을 올리거나 타이핑 기록을 10자 이상 입력해 주세요');
+  if (!(a.proofs >= 1) && text(a.typed).length < 10) throw new Error('활동 증빙 사진을 올리거나 타이핑 기록을 10자 이상 적어 주세요');
   if (!(a.receipts >= 1)) throw new Error('영수증 사진을 1장 이상 올려 주세요');
   return { amount, people };
 }

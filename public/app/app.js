@@ -1,9 +1,9 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300742';
-import { ACT_ROLES, ACT_BUDGET_NOTE, branchGroup, activityCheck } from './activity.js?v=202612300742';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300742';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300800';
+import { ACT_ROLES, ACT_BUDGET_NOTE, branchGroup, activityCheck } from './activity.js?v=202612300800';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300800';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -825,7 +825,7 @@ function actHomeHtml() {
     <button type="button" class="btn" id="actNew">새 활동비 청구</button>
     ${S.actErr ? `<div class="note bad" role="alert">${esc(S.actErr)}</div><button type="button" class="btn line sm" id="actRetry">다시 불러오기</button>`
       : !S.acts ? '<div class="spin" role="status" aria-label="불러오는 중"></div>'
-      : S.acts.length ? `<div class="sect">내 활동비 청구</div>${S.acts.map(card).join('')}` : '<div class="note">아직 낸 활동비 청구가 없어요.</div>'}`;
+      : S.acts.length ? `<div class="sect">내 활동비 청구</div>${S.acts.map(card).join('')}` : '<div class="note">아직 낸 활동비 청구가 없어요. [새 활동비 청구]를 눌러 청구해 주세요.</div>'}`;
 }
 function actGoHome() { S.view = 'home'; S.tab = 'act'; S.a = null; S.savedAt = 0; S.acts = undefined; render(); scrollTop(); }
 
@@ -849,16 +849,16 @@ function actSteps() {
   const step = (id, t, why, body) => ({ id, t, ok: () => !why() && !S.uploading, why: () => S.uploading ? '사진을 올리는 중이에요. 잠시만 기다려 주세요' : why(), body });
   return [
     step('role', '직위', () => ACT_ROLES.includes(a.role) ? '' : '직위를 골라 주세요',
-      () => `<h2>어떤 직위로 청구하나요?</h2>${ch('actRole', ACT_ROLES.map(r => [r]), 'two', a.role)}<div class="note">${esc(ACT_BUDGET_NOTE)}</div>`),
-    step('when', '일시·장소', () => !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? '활동 일자를 선택해 주세요' : !a.place.trim() ? '활동 장소를 입력해 주세요' : '',
-      () => `<h2>언제, 어디에서 활동했나요?</h2>${actIn('date', '활동 일자', 'type="date"')}${actIn('time', '활동 시간 (안 적어도 돼요)', 'maxlength="20" placeholder="예: 14:00~16:00"')}
+      () => `<h2>어떤 직위로 청구하나요?</h2><p class="sub">지부장·대의원만 청구할 수 있어요.</p>${ch('actRole', ACT_ROLES.map(r => [r]), 'two', a.role)}<div class="note">${esc(ACT_BUDGET_NOTE)}</div>`),
+    step('when', '일시·장소', () => !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? '활동 일자를 골라 주세요' : !a.place.trim() ? '활동 장소를 넣어 주세요' : '',
+      () => `<h2>언제, 어디서 활동하셨나요?</h2><p class="sub">활동 시간은 안 적어도 돼요.</p>${actIn('date', '활동 일자', 'type="date"')}${actIn('time', '활동 시간', 'maxlength="20" placeholder="예: 14:00~16:00"')}
         ${actIn('place', '활동 장소', 'maxlength="60" placeholder="예: 대전지사 회의실"')}`),
-    step('who', '인원·내용', () => !between(a.people, ACT_MAX_PEOPLE) ? '참석 인원(조합원만)을 1명에서 999명 사이로 입력해 주세요' : !a.content.trim() ? '활동 내용을 입력해 주세요' : '',
-      () => `<h2>누구와 무엇을 했나요?</h2>${actIn('people', '참석 인원 (조합원만)', 'inputmode="numeric" maxlength="4" placeholder="예: 12"', 'r')}
+    step('who', '인원·내용', () => !between(a.people, ACT_MAX_PEOPLE) ? '참석 인원(조합원만)을 1명에서 999명 사이로 넣어 주세요' : !a.content.trim() ? '활동 내용을 넣어 주세요' : '',
+      () => `<h2>누구와 무엇을 하셨나요?</h2><p class="sub">참석 인원은 조합원만 세어 주세요.</p>${actIn('people', '참석 인원 (조합원만)', 'inputmode="numeric" maxlength="4" placeholder="예: 12"', 'r')}
         ${actArea('content', '지부활동 내용', 'placeholder="예: 지부 조합원 간담회 (근무환경 의견 모으기)"')}`),
-    step('amount', '사용 금액', () => between(a.amount, ACT_MAX_AMOUNT) ? '' : '금액을 1원에서 99,999,999원 사이 숫자로 입력해 주세요',
-      () => `<h2>얼마를 쓰셨나요?</h2>${actIn('amount', '사용 금액 (원)', 'inputmode="numeric" maxlength="11" placeholder="예: 120,000"', 'r')}`),
-    step('proof', '활동 증빙', () => a.proofs.length || a.typed.trim().length >= 10 ? '' : '활동 증빙 사진을 올리거나 타이핑 기록을 10자 이상 입력해 주세요',
+    step('amount', '사용 금액', () => between(a.amount, ACT_MAX_AMOUNT) ? '' : '사용 금액을 1원에서 99,999,999원 사이로 넣어 주세요',
+      () => `<h2>얼마를 쓰셨나요?</h2><p class="sub">영수증에 적힌 금액을 넣어 주세요.</p>${actIn('amount', '사용 금액 (원)', 'inputmode="numeric" maxlength="11" placeholder="예: 120,000"', 'r')}`),
+    step('proof', '활동 증빙', () => a.proofs.length || a.typed.trim().length >= 10 ? '' : '활동 증빙 사진을 올리거나 타이핑 기록을 10자 이상 적어 주세요',
       () => `<h2>활동 증빙을 올려 주세요</h2><p class="sub">활동 사진이나 참석자 서명부를 찍어 올려 주세요.</p>${actPhotos('proofs', '활동 증빙 사진')}
         <div class="note">참석자 서명을 받기 어려우면 참석자와 활동 결과를 직접 적어도 돼요 (10자 이상).</div>
         ${actArea('typed', '타이핑 기록으로 대신하기', 'placeholder="예: 참석자 홍길동 외 11명, 근무환경 의견을 모아 지부에 전달함"')}`),
@@ -872,7 +872,7 @@ function actRows(rows, go) {
 }
 function actReviewScreen() {
   const a = S.a;
-  return `<h2>이대로 제출할까요?</h2>
+  return `<h2>이대로 제출할까요?</h2><p class="sub">${[a.date && md(a.date), a.place.trim()].filter(Boolean).map(esc).join(' · ')}</p>
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>` : ''}
     <div class="total"><span>청구 금액</span><strong>${won(num(a.amount))}</strong></div>
     <div class="sum">${actRows([['소속/지부', [S.me.branch, actGroup()].filter(Boolean).join(' · ')], ['성명', S.me.name]])}
@@ -897,7 +897,7 @@ async function actSubmit() {
   } catch (e) { S.error = e.message; }
   S.busy = false; render(); if (S.view === 'actDone') scrollTop();
 }
-const actDoneHtml = () => `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.actDone.amount)}<br>담당자가 검토해요. 보완요청이 오면 지부 활동비 목록에서 볼 수 있어요.</p>
+const actDoneHtml = () => `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.actDone.amount)}<br>담당자가 검토해요. 담당자가 보완요청을 하면 활동비 목록에서 볼 수 있어요.</p>
   ${S.actDone.pdf ? '<button type="button" class="btn line" id="actPdf">청구서 PDF 받기</button>' : ''}<button type="button" class="btn ghost" id="actHome">활동비 목록으로</button></div>`;
 
 // ── 낸 청구 보기 ──
@@ -922,7 +922,7 @@ function actViewHtml() {
       ...(c.typed ? [['타이핑 기록', c.typed]] : []), ['입금 계좌', `${c.bank} ${c.account} (${c.holder})`]])}</div>
     ${shots('proof', '활동 증빙')}${shots('receipt', '영수증')}
     ${c.pdf ? '<button type="button" class="btn line" id="actPdf">청구서 PDF 받기</button>' : ''}
-    ${open && c.status === '보완요청' ? '<button type="button" class="btn" id="actRedo">고쳐서 다시 내기</button>' : ''}
+    ${open && c.status === '보완요청' ? '<button type="button" class="btn" id="actRedo">수정 후 다시 제출</button>' : ''}
     ${open ? '<button type="button" class="btn ghost danger" id="actDel">이 청구 지우기</button><p class="sub" style="text-align:center;margin-top:-4px">잘못 올렸다면 지우고 처음부터 다시 청구할 수 있어요.</p>'
       : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
 }
