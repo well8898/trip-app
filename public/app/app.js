@@ -1,9 +1,9 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300927';
-import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612300927';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300927';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300957';
+import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612300957';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300957';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -839,7 +839,7 @@ const actIn = (k, label, attr = '', cls = '') => `<label class="field"><span>${l
 const actArea = (k, label, attr = '') => `<label class="field"><span>${label}</span><textarea class="in" id="a_${k}" data-ak="${k}" rows="5" maxlength="2000" ${attr}>${esc(S.a[k])}</textarea></label>`;
 const actPhotos = (k, label) => `${thumbs(S.a[k], k)}${photoBtn(label, `data-aup="${k}"`, S.a[k].length > 0)}`;
 const between = (v, max) => { const s = String(v).replaceAll(',', '').trim(); return /^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= max; };   // activityCheck와 같은 정수 규칙
-const actInput7 = a => ({ role: a.role, date: a.date, time: a.time.trim(), place: a.place.trim(), people: a.people.trim(), content: a.content.trim(),
+const actInput7 = a => ({ role: a.role, date: a.date, time: '', place: a.place.trim(), people: a.people.trim(), content: a.content.trim(),
   amount: a.amount, typed: attText(a), bank: a.bank.trim(), account: a.account.trim(), holder: a.holder.trim() });
 const capOf = a => actCap(a.role, between(a.people, ACT_MAX_PEOPLE) ? num(a.people) : 0);
 const capText = a => !ACT_PER_PERSON[a.role] || !between(a.people, ACT_MAX_PEOPLE) ? '참석 인원을 넣으면 청구할 수 있는 최대 금액을 알려 드려요.'
@@ -856,11 +856,10 @@ function actSteps() {
   const a = S.a;
   const step = (id, t, why, body) => ({ id, t, ok: () => !why() && !S.uploading, why: () => S.uploading ? '사진을 올리는 중이에요. 잠시만 기다려 주세요' : why(), body });
   return [
-    step('role', '직위', () => ACT_ROLES.includes(a.role) ? '' : '직위를 골라 주세요',
-      () => `<h2>어떤 직위로 청구하나요?</h2><p class="sub">지부장·대의원만 청구할 수 있어요.</p>${ch('actRole', ACT_ROLES.map(r => [r]), 'two', a.role)}<div class="note">${esc(ACT_BUDGET_NOTE)}</div>`),
-    step('when', '일시·장소', () => !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? '활동 일자를 골라 주세요' : !a.place.trim() ? '활동 장소를 넣어 주세요' : '',
-      () => `<h2>언제, 어디서 활동하셨나요?</h2><p class="sub">활동 시간은 안 적어도 돼요.</p>${actIn('date', '활동 일자', 'type="date"')}${actIn('time', '활동 시간', 'maxlength="20" placeholder="예: 14:00~16:00"')}
-        ${actIn('place', '활동 장소', 'maxlength="60" placeholder="예: 대전지사 회의실"')}`),
+    step('role', '직책', () => ACT_ROLES.includes(a.role) ? '' : '직책을 골라 주세요',
+      () => `<h2>어떤 직책으로 청구하나요?</h2><p class="sub">지부장·대의원만 청구할 수 있어요.</p>${ch('actRole', ACT_ROLES.map(r => [r]), 'two', a.role)}<div class="note">${esc(ACT_BUDGET_NOTE)}</div>`),
+    step('when', '일자·장소', () => !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? '활동 일자를 골라 주세요' : !a.place.trim() ? '활동 장소를 넣어 주세요' : '',
+      () => `<h2>언제, 어디서 활동하셨나요?</h2>${actIn('date', '활동 일자', 'type="date"')}${actIn('place', '활동 장소', 'maxlength="60" placeholder="예: 대전지사 회의실"')}`),
     step('who', '인원·내용', () => !between(a.people, ACT_MAX_PEOPLE) ? '참석 인원(조합원만)을 1명에서 999명 사이로 넣어 주세요' : !a.content.trim() ? '활동 내용을 넣어 주세요' : '',
       () => `<h2>누구와 무엇을 하셨나요?</h2><p class="sub">참석 인원은 조합원만 세어 주세요.</p>${actIn('people', '참석 인원 (조합원만)', 'inputmode="numeric" maxlength="4" placeholder="예: 12"', 'r')}
         <div class="note" id="actCap">${capText(a)}</div>
@@ -875,9 +874,9 @@ function actSteps() {
         : a.proofs.length || attDone(a).length ? '' : '활동 증빙 사진을 올리거나 참석자 명단을 1명 이상 적어 주세요',
       () => `<h2>활동 증빙을 올려 주세요</h2><p class="sub">활동 사진이나 참석자 서명부를 찍어 올려 주세요. 사진이 없으면 아래 참석자 명단만 적어도 돼요.</p>${actPhotos('proofs', '활동 증빙 사진')}
         <div class="sect">참석자 명단</div>
-        <div class="note">사진이 없거나 참석자 서명을 받기 어려우면 참석자 명단을 적어 주세요.</div>
+        <div class="note">사진이 없거나 참석자 서명을 받기 어려우면 참석자 명단을 적어 주세요. <b>참석자 명단에는 조합원만 적어 주세요.</b></div>
         <div class="att"><div class="atth"><span>직책</span><span>성명</span><span></span></div>
-          ${a.att.map((r, i) => `<div class="attr"><input class="in" data-att="${i}" data-af="title" value="${esc(r.title)}" maxlength="30" aria-label="${i + 1}번째 참석자 직책"${i ? '' : ' placeholder="예: 대전지사 대의원"'}>
+          ${a.att.map((r, i) => `<div class="attr"><input class="in" data-att="${i}" data-af="title" value="${esc(r.title)}" maxlength="30" aria-label="${i + 1}번째 참석자 직책"${i ? '' : ' placeholder="예: ○○지사 대의원"'}>
             <input class="in" data-att="${i}" data-af="name" value="${esc(r.name)}" maxlength="20" aria-label="${i + 1}번째 참석자 성명"${i ? '' : ' placeholder="예: 홍길동"'}>
             <button type="button" class="attx" data-attdel="${i}" aria-label="${i + 1}번째 참석자 지우기">✕</button></div>`).join('')}</div>
         ${a.att.length < ACT_MAX_ATTENDEES ? '<button type="button" class="btn line sm" id="attAdd">+ 참석자 추가</button>' : ''}`),
@@ -895,7 +894,7 @@ function actReviewScreen() {
     ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>` : ''}
     <div class="total"><span>청구 금액</span><strong>${won(num(a.amount))}</strong></div>
     <div class="sum">${actRows([['소속/지부', [S.me.branch, actGroup()].filter(Boolean).join(' · ')], ['성명', S.me.name]])}
-      ${actRows([['직위', a.role, 'role'], ['활동 일시', [a.date && md(a.date), a.time].filter(Boolean).join(' '), 'when'], ['장소', a.place, 'when'],
+      ${actRows([['직책', a.role, 'role'], ['활동 일자', a.date && md(a.date), 'when'], ['장소', a.place, 'when'],
         ['참석 인원 (조합원만)', `${a.people}명`, 'who'], ['활동 내용', a.content, 'who'], ['활동 증빙', [a.proofs.length && `사진 ${a.proofs.length}장`, attDone(a).length && `참석자 명단 ${attDone(a).length}명`].filter(Boolean).join(' · '), 'proof'],
         ['영수증', `${a.receipts.length}장`, 'receipt']], true)}</div>
     <div class="sum">${actRows([[a.other ? '입금 계좌 (본인 계좌 아님)' : '입금 계좌', `${a.bank} ${a.account} (${a.holder})`, 'amount']], true)}</div>
@@ -939,7 +938,7 @@ function actViewHtml() {
   return `<h2>${esc(c.place)}</h2><p class="sub">${md(c.act_date)} · ${esc(c.role)} ${actChip(c)}</p>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo || '담당자 메모를 확인해 주세요.')}</div>` : ''}
     <div class="sum">${actRows([['청구금액', won(c.amount)], ...(c.paid_on ? [['지급일', md(c.paid_on)]] : []), ['소속/지부', [c.branch, c.branch_group].filter(Boolean).join(' · ')],
-      ['활동 일시', [md(c.act_date), c.act_time].filter(Boolean).join(' ')], ['장소', c.place], ['참석 인원 (조합원만)', `${c.people}명`], ['활동 내용', c.content],
+      ['활동 일자', md(c.act_date)], ['장소', c.place], ['참석 인원 (조합원만)', `${c.people}명`], ['활동 내용', c.content],
       ...(c.typed && !parseAttendees(c.typed).length ? [['타이핑 기록', c.typed]] : []), ['입금 계좌', `${c.bank} ${c.account} (${c.holder})`]])}</div>
     ${attTable(parseAttendees(c.typed))}${shots('proof', '활동 증빙')}${shots('receipt', '영수증')}
     ${c.pdf ? '<button type="button" class="btn line" id="actPdf">청구서 PDF 받기</button>' : ''}

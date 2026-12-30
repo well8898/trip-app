@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300927';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300927';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300957';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove, normBank } from '../app/rules.js?v=202612300957';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -366,7 +366,7 @@ async function loadPay() {
     .in('status', ['확인완료', '마감']).gte('trips.start_date', `${y}-01-01`).lte('trips.start_date', `${y}-12-31`);
   if (error) throw new Error(error.message);
   S.pay = data.sort((a, b) => String(a.trips.start_date).localeCompare(String(b.trips.start_date)) || String(a.branch).localeCompare(String(b.branch)));
-  S.paySel = new Set(S.pay.filter(c => !c.paid_on).map(c => c.id));
+  S.paySel = new Set();   // 실수로 한꺼번에 지급완료하지 않도록 처음엔 아무것도 안 고름
 }
 function payTab() {
   const y = S.payYear, list = S.pay;
@@ -453,12 +453,37 @@ function settingsTab() {
       <p class="k" style="margin:0">사진은 올릴 때 자동으로 줄이고(한 장 보통 0.2~0.4MB), 제출하지 않은 임시 사진은 30일 뒤 지워요. 출장을 마감하면 원본 사진을 지우고 PDF만 남겨요.</p>` : '<div class="spin"></div>'}
     </section>
     <section class="panel"><h2>담당자 처리 기록</h2>
-      <div class="scroll" style="max-height:360px;overflow:auto"><table><tr><th>때</th><th>누가</th><th>무엇을</th></tr>
-        ${(S.audit || []).map(l => `<tr><td class="k">${new Date(l.at).toLocaleString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(l.byName)}</td><td>${esc(l.action)}${l.detail ? `<br><span class="k">${esc(l.detail)}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="k">기록이 없어요.</td></tr>'}
-      </table></div><p class="k" style="margin:0">청구별 확인·보완요청 기록은 제출 현황의 [처리 기록]에 있어요.</p></section></div>`;
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <select id="auBy" aria-label="누가"><option value="">모든 담당자</option>${(S.auPeople || []).map(p => `<option value="${esc(p.emp_no)}" ${S.auBy === p.emp_no ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <select id="auWhat" aria-label="무엇을"><option value="">모든 작업</option>${(S.auActions || []).map(a => `<option ${S.auWhat === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      </div>
+      <div class="scroll"><table><tr><th>때</th><th>누가</th><th>무엇을</th></tr>
+        ${(S.audit || []).map(l => `<tr><td class="k">${new Date(l.at).toLocaleString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(l.byName)}</td><td>${esc(l.action)}${auDetail(l.detail) ? `<br><span class="k">${esc(auDetail(l.detail))}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="k">기록이 없어요.</td></tr>'}
+      </table></div>
+      ${S.auMore ? '<button type="button" class="btn line sm" id="auMore">더 보기</button>' : ''}
+      <p class="k" style="margin:0">청구별 확인·보완요청 기록은 제출 현황의 [처리 기록]에 있어요.</p></section></div>`;
 }
 
 // ══ 그리기 · 불러오기 ══
+// 예전 기록에 남은 JSON 원문을 문장으로 ({"deadline":"2026-10-30"} → 마감일 10.30로 변경)
+function auDetail(d) {
+  if (!d || d[0] !== '{') return d || '';
+  try {
+    const o = JSON.parse(d), out = [];
+    if ('deadline' in o) out.push(o.deadline ? `마감일 ${md(o.deadline)}로 변경` : '마감일 없앰');
+    if (o.lodging) out.push(`숙박 '${o.lodging}'로 변경`);
+    if ('rally' in o) out.push(o.rally ? '대회 출장으로 표시' : '대회 출장 표시 해제');
+    if (o.abroad) out.push('국외 출장 정보 변경');
+    if (o.name) out.push(`출장 정보 변경 (${o.name})`);
+    return out.join(', ');
+  } catch (_) { return d; }
+}
+async function loadAudit(more) {
+  const last = more && S.audit?.length ? S.audit[S.audit.length - 1].at : null;
+  const r = await api('admin.audit', { limit: 20, before: last, by: S.auBy || null, what: S.auWhat || null });
+  S.audit = more ? [...S.audit, ...r.log] : r.log; S.auMore = r.more; S.auPeople = r.people; S.auActions = r.actions;
+}
+
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === S.tab));
   $('main').innerHTML = S.tab === 'trips' ? tripsTab() : S.tab === 'detail' ? detailTab() : S.tab === 'review' ? reviewTab() : S.tab === 'act' ? actTab() : S.tab === 'staff' ? staffTab() : S.tab === 'pay' ? payTab() : settingsTab();
@@ -499,8 +524,8 @@ function reviewTab() {
     </table></div></section>`;
 }
 async function loadSettings() {
-  const [{ data }, st, au, cs] = await Promise.all([sb.from('fuel_rates').select('*').order('start_date', { ascending: false }), api('admin.storage').catch(() => null), api('admin.audit').catch(() => ({ log: [] })), api('admin.consumables').catch(() => ({ list: [] }))]);
-  S.fuel = data || []; S.storage = st; S.audit = au.log; S.cons = cs.list || [];
+  const [{ data }, st, au, cs] = await Promise.all([sb.from('fuel_rates').select('*').order('start_date', { ascending: false }), api('admin.storage').catch(() => null), loadAudit().catch(() => { S.audit = []; }), api('admin.consumables').catch(() => ({ list: [] }))]);
+  S.fuel = data || []; S.storage = st; S.cons = cs.list || [];
 }
 // 바깥 라이브러리 (필요할 때만): 엑셀 SheetJS, 압축 JSZip
 const libs = {};
@@ -526,6 +551,7 @@ $('tabs').onclick = async e => {
 };
 $('logout').onclick = async () => { await sb.auth.signOut(); location.href = '../app/'; };
 $('main').addEventListener('click', async e => {
+  if (e.target.id === 'auMore') { await loadAudit(true).catch(err => toast(err.message)); return render(); }
   // 출장 목록 체크박스 (줄을 눌러 여는 것과 따로)
   if (e.target.closest('td.tck') && !e.target.matches('input')) { e.target.closest('td.tck').querySelector('input')?.click(); return; }
   if (e.target.matches('input[data-rmsel], #rmAll')) {
@@ -619,7 +645,8 @@ $('main').addEventListener('click', async e => {
   if (el.id === 'payDo') {
     const on = $('payOn').value, ids = [...S.paySel];
     if (!on) return toast('지급일을 넣어 주세요.');
-    if (!confirm(`${ids.length}건을 ${on} 지급완료로 기록할까요?`)) return;
+    const sum = S.pay.filter(c => S.paySel.has(c.id)).reduce((t, c) => t + (c.totals?.total || 0), 0);
+    if (!confirm(`총 ${ids.length}건 · 합계 ${won(sum)}원\n${on} 지급완료로 처리할까요?\n(입금을 마친 뒤에 눌러 주세요)`)) return;
     if (await run(() => api('admin.mark_paid', { claim_ids: ids, paid_on: on }), `${ids.length}건 지급완료`)) { await run(loadPay); render(); } return;
   }
   if (el.dataset.unpay) { if (!confirm('이 청구의 지급 기록을 지울까요?')) return; if (await run(() => api('admin.mark_paid', { claim_ids: [el.dataset.unpay], paid_on: null }), '지급을 취소했어요')) { await run(loadPay); render(); } return; }
@@ -682,6 +709,7 @@ $('main').addEventListener('input', e => {
   if (t.id?.startsWith('f_') && t.type !== 'checkbox') { f[t.id.slice(2)] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
+  if (e.target.id === 'auBy' || e.target.id === 'auWhat') { S[e.target.id] = e.target.value; await loadAudit().catch(err => toast(err.message)); return render(); }
   if (e.target.id === 'ptSel') { S.peopleT = e.target.value; return render(); }
   if (e.target.id === 'detailSel') { if (!e.target.value) return; S.peopleF = '전체'; S.peopleT = '전체'; await run(() => loadDetail(e.target.value)); return render(); }
   const t = e.target, f = S.form;
@@ -1155,7 +1183,7 @@ async function bulkXls(list, file) {
   const ok = list.filter(c => !bad.includes(c));
   const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
   // 하나은행 양식과 같게(모든 칸 글자): 입금은행 · 입금계좌번호 · 입금액(청구액) · 예상예금주(이름), 나머지는 빈칸
-  const aoa = [BULK_HEAD, ...ok.map(c => [String(c.bank).trim(), String(c.account).replace(/\D/g, ''), String(Math.round(Number(c.total))), c.name || c.holder || '', null, null, null, null, null])];
+  const aoa = [BULK_HEAD, ...ok.map(c => [normBank(c.bank), String(c.account).replace(/\D/g, ''), String(Math.round(Number(c.total))), c.name || c.holder || '', null, null, null, null, null])];
   const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [2616, 4124, 4124, 4124, 3697, 3925, 3925, 2901, 3925].map(w => ({ wch: Math.round(w / 256) }));
   aoa.slice(1).forEach((row, i) => row.forEach((_, c) => { const a = ws[X.utils.encode_cell({ r: i + 1, c })]; if (a) { a.t = 's'; a.z = '@'; } }));
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Sheet1'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[], ...BULK_GUIDE.map(t => ['', t])]), 'Sheet2');
@@ -1224,7 +1252,7 @@ function actTab() {
       <button type="button" class="btn line sm" id="actBulk" ${sel.length && !AD.busy ? '' : 'disabled'}>입금 목록 엑셀</button>
       <label class="k">지급일 <input class="in" type="date" id="actOn" value="${esc(S.actOn || today())}" style="width:170px"></label>
       <button type="button" class="btn sm" id="actPay" ${sel.length && !AD.busy ? '' : 'disabled'}>지급 처리</button></div>
-    <div class="scroll"><table id="actTable"><tr><th>${pay.length ? `<input type="checkbox" id="actAll" ${sel.length === pay.length ? 'checked' : ''} aria-label="모두 고르기">` : ''}</th><th>제출일</th><th>지부</th><th>직위</th><th>이름</th><th>활동일</th><th class="n">금액</th><th>상태</th></tr>
+    <div class="scroll"><table id="actTable"><tr><th>${pay.length ? `<input type="checkbox" id="actAll" ${sel.length === pay.length ? 'checked' : ''} aria-label="모두 고르기">` : ''}</th><th>제출일</th><th>지부</th><th>직책</th><th>이름</th><th>활동일</th><th class="n">금액</th><th>상태</th></tr>
       ${list.map(c => `<tr class="trow" data-act="${esc(c.id)}" tabindex="0"><td class="tck">${actPayable(c) ? `<input type="checkbox" data-actsel="${esc(c.id)}" ${S.actSel.has(c.id) ? 'checked' : ''} aria-label="${esc(c.name)} 고르기">` : ''}</td>
         <td>${actDay(c.submitted_at)}</td><td>${esc(c.branch_group)}<br><span class="k">${esc(c.branch)}</span></td><td>${esc(c.role)}</td><td><b>${esc(c.name)}</b></td><td>${actDate(c)}</td><td class="n">${won(c.amount)}원</td>
         <td>${actBadge(c)}${c.paid_on ? ` <button type="button" class="lk2 bad" data-actunpay="${esc(c.id)}" ${off}>지급 취소</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="k">청구가 없어요.</td></tr>'}
@@ -1246,8 +1274,8 @@ function actDialogHtml() {
       <span class="nav"><button type="button" class="btn ghost sm" data-ad="close" aria-label="닫기">✕</button></span></div>
     <div class="dbody">
       <div class="rcard">
-        <table>${field('소속', esc(c.branch))}${field('지부', esc(c.branch_group))}${field('직위', esc(c.role))}${field('성명', esc(c.name))}
-          ${field('활동 일시', `${actDate(c)} ${esc(c.act_time || '')}`)}${field('장소', esc(c.place))}${field('참석 인원 (조합원만)', `${won(c.people)}명`)}${field('사용 금액', `${won(c.amount)}원`)}
+        <table>${field('소속', esc(c.branch))}${field('지부', esc(c.branch_group))}${field('직책', esc(c.role))}${field('성명', esc(c.name))}
+          ${field('활동 일자', actDate(c))}${field('장소', esc(c.place))}${field('참석 인원 (조합원만)', `${won(c.people)}명`)}${field('사용 금액', `${won(c.amount)}원`)}
           ${field('계좌', `${esc(c.bank)} ${esc(c.account)} · ${esc(c.holder)}${c.holder !== c.name ? ' <b class="bad">(예금주 다름)</b>' : ''}`)}</table>
         <h3>지부활동 내용</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.content)}</div>
         ${actAtt(c.typed).length ? `<h3>참석자 명단 (${actAtt(c.typed).length}명)</h3><table><tr><th>직책</th><th>성명</th></tr>${actAtt(c.typed).map(r => `<tr><td>${esc(r.title)}</td><td>${esc(r.name)}</td></tr>`).join('')}</table>`
@@ -1346,7 +1374,8 @@ $('main').addEventListener('click', e => {
   if (el.id === 'actPay') {
     const on = $('actOn').value, ids = actPicked().map(c => c.id);
     if (!on) return toast('지급일을 넣어 주세요.');
-    if (ids.length && confirm(`${ids.length}건을 ${on} 지급완료로 기록할까요?`)) return actDo(ids, () => actSetPaid(ids, on), `${ids.length}건 지급완료`);
+    const sum = (S.act || []).filter(c => ids.includes(c.id)).reduce((t, c) => t + (c.amount || 0), 0);
+    if (ids.length && confirm(`총 ${ids.length}건 · 합계 ${won(sum)}원\n${on} 지급완료로 처리할까요?\n(입금을 마친 뒤에 눌러 주세요)`)) return actDo(ids, () => actSetPaid(ids, on), `${ids.length}건 지급완료`);
     return;
   }
   if (el.dataset.act) return actDialog(el.dataset.act);
