@@ -1,9 +1,9 @@
-// 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
+// 노동조합 여비·활동비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612301004';
-import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612301004';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612301004';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore , normBank } from './rules.js?v=202612301148';
+import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612301148';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612301148';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -684,7 +684,7 @@ const deadlineOf = t => t.deadline || addDays(t.end_date, RULES.DEADLINE_DAYS);
 // 두 탭이 같이 쓰는 아래쪽: 내 정보 · 담당자 화면 · 로그아웃 · 만든 사람
 const STATUS_LABEL = { 제출: '확인 중' };   // 목록 칩과 같은 말
 const homeFoot = () => `<div class="sect">내 정보</div>
-    <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
+    <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(normBank(S.me.bank))} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
       ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
       <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>
     <p class="maker">한국승강기안전공단노동조합 <br>© 2026 제4대 집행부 총무국장 이재익. All rights reserved.</p>`;
@@ -745,7 +745,7 @@ function tripHtml(t, view) {
 // ── 로그인 (숫자 키패드 PIN) ──
 const PRIVACY = `<details class="card"><summary><b>개인정보 수집·이용 안내</b> (눌러서 보기)</summary>
   <p class="sub">· 수집 항목: 사번, 이름, 소속, 입금 계좌(은행·계좌번호·예금주), 서명, 출장 경로, 영수증·경로 사진<br>
-  · 이용 목적: 출장 여비 청구서 작성과 여비 지급<br>
+  · 이용 목적: 출장 여비·지부 활동비 청구서 작성과 지급<br>
   · 보관 기간: 조합 회계 서류 보존 기간 동안 보관하고 지나면 지워요.<br>
   · 동의하지 않을 수 있지만, 그 경우 앱으로 여비를 청구할 수 없어요 (종이 청구서로 청구).</p></details>`;
 const pinDots = n => `<div class="dots" aria-label="${n}자리 입력됨">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -770,7 +770,7 @@ function loginHtml() {
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>${err}
     <button type="button" class="btn" id="doAgree">동의하고 계속</button><button type="button" class="fix" id="logout" style="align-self:center">로그아웃</button>`;
   // 사번 입력 → PIN 키패드
-  if (!L.empOk) return `<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="한국승강기안전공단노동조합" class="brand"></picture><h2>출장 여비 청구</h2>
+  if (!L.empOk) return `<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="한국승강기안전공단노동조합" class="brand"></picture><h2>여비·활동비 청구</h2>
     <button type="button" class="firstcard" id="toFirst"><span class="fc-t">처음 사용하시나요? <b>가입하기</b></span><span class="fc-s">앱을 처음 쓰면 여기를 눌러 사번·이름을 확인하고 PIN 6자리를 만들어요.</span><span class="fc-go" aria-hidden="true">›</span></button>
     <label class="field"><span>이미 가입했다면 사번으로 로그인</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" placeholder="사번 8자리 입력" value="${esc(L.emp)}"></label>
     ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
@@ -1000,7 +1000,13 @@ async function actUpload(t) {
       if (S.a === a) actSave();
     }
   } catch (e) { toast(e.message); }
-  S.uploading--; render();
+  S.uploading--;
+  // 사진이 올라가는 동안 글을 쓰고 있었으면, 다시 그린 뒤에도 그 칸에서 계속 쓰게
+  const f = document.activeElement, sel = f?.id ? '#' + f.id : f?.dataset?.att !== undefined ? `[data-att="${f.dataset.att}"][data-af="${f.dataset.af}"]` : '';
+  const pos = sel && typeof f.selectionStart === 'number' ? f.selectionStart : null;
+  render();
+  const g = sel && document.querySelector(sel);
+  if (g) { g.focus(); if (pos != null) try { g.setSelectionRange(pos, pos); } catch (_) { /* 날짜 칸 등 */ } }
 }
 
 // ══ 그리기 ══
@@ -1010,7 +1016,7 @@ function render() {
   $('foot').hidden = !flow.length; $('barW').hidden = !flow.length;
   $('back').disabled = S.view === 'login' || S.view === 'home' || S.view === 'boot';
   $('cnt').textContent = ''; $('top').classList.remove('home');
-  if (S.view === 'boot') { $('scr').innerHTML = '<div class="spin" role="status" aria-label="불러오는 중"></div>'; $('ttl').textContent = '출장 여비 청구'; return; }
+  if (S.view === 'boot') { $('scr').innerHTML = '<div class="spin" role="status" aria-label="불러오는 중"></div>'; $('ttl').textContent = '여비·활동비 청구'; return; }
   if (S.view === 'login') {
     $('ttl').textContent = S.login.mode === 'login' ? '로그인' : S.login.mode === 'consent' ? '동의' : '가입';
     $('back').disabled = S.login.mode === 'login' && !S.login.empOk;

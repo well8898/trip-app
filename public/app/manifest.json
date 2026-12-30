@@ -1,6 +1,6 @@
 {
-  "name": "출장 여비 청구",
-  "short_name": "여비 청구",
+  "name": "노동조합 여비·활동비 청구",
+  "short_name": "여비·활동비",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

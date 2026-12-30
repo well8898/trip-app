@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612301004';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove, normBank } from '../app/rules.js?v=202612301004';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612301148';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove, normBank } from '../app/rules.js?v=202612301148';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -395,7 +395,7 @@ function payTab() {
       <button type="button" class="btn line sm" id="payBulk" ${sel.length ? '' : 'disabled'}>고른 건 입금 목록 엑셀</button></div>
     <div class="scroll"><table><tr><th><input type="checkbox" id="payAll" ${sel.length === unpaid.length ? 'checked' : ''} aria-label="모두 고르기"></th><th>출장</th><th>이름</th><th>소속</th><th>계좌</th><th class="n">금액</th></tr>
       ${unpaid.map(c => `<tr><td><input type="checkbox" data-paysel="${c.id}" ${S.paySel.has(c.id) ? 'checked' : ''} aria-label="${esc(c.employees?.name)}"></td><td>${esc(c.trips.name)}</td><td>${esc(c.employees?.name)}<br><span class="k">${esc(c.emp_no)}</span></td>
-        <td>${esc(c.branch)}</td><td class="k">${esc(c.bank)} ${esc(c.account)}<br>${esc(c.holder)}</td><td class="n">${won(c.totals?.total)}원</td></tr>`).join('')}</table></div>`
+        <td>${esc(c.branch)}</td><td class="k">${esc(normBank(c.bank))} ${esc(c.account)}<br>${esc(c.holder)}</td><td class="n">${won(c.totals?.total)}원</td></tr>`).join('')}</table></div>`
     : '<p class="k">지급할 청구가 없어요. 출장 탭에서 확인완료한 청구가 여기에 모여요.</p>'}
   </section>
   <section class="panel"><h2>${y}년 지급 내역 · ${paid.length}건 ${won(tot(paid))}원</h2>
@@ -413,7 +413,7 @@ function payTab() {
 }
 async function payXlsx(rows, file) {
   const X = await run(() => loadLib(XLSX_URL, 'XLSX')); if (!X) return;
-  const out = rows.map(c => ({ 지급일: c.paid_on || '', 출장: c.trips.name, 사번: c.emp_no, 성명: c.employees?.name, 소속: c.branch, 은행: c.bank, 계좌번호: c.account, 예금주: c.holder,
+  const out = rows.map(c => ({ 지급일: c.paid_on || '', 출장: c.trips.name, 사번: c.emp_no, 성명: c.employees?.name, 소속: c.branch, 은행: normBank(c.bank), 계좌번호: c.account, 예금주: c.holder,
     운임: c.totals.fare, 일비: c.totals.daily, 숙박비: c.totals.lodging, 식비: c.totals.meal, 기타: c.totals.etc, 합계: c.totals.total }));
   const sum = k => out.reduce((a, r) => a + (Number(r[k]) || 0), 0);
   out.push({ 지급일: '', 출장: '합계', 사번: '', 성명: out.length + '건', 소속: '', 은행: '', 계좌번호: '', 예금주: '', 운임: sum('운임'), 일비: sum('일비'), 숙박비: sum('숙박비'), 식비: sum('식비'), 기타: sum('기타'), 합계: sum('합계') });
@@ -1290,7 +1290,7 @@ function actDialogHtml() {
       <div class="rcard">
         <table>${field('소속', esc(c.branch))}${field('지부', esc(c.branch_group))}${field('직책', esc(c.role))}${field('성명', esc(c.name))}
           ${field('활동 일자', actDate(c))}${field('장소', esc(c.place))}${field('참석 인원 (조합원만)', `${won(c.people)}명`)}${field('사용 금액', `${won(c.amount)}원`)}
-          ${field('계좌', `${esc(c.bank)} ${esc(c.account)} · ${esc(c.holder)}${c.holder !== c.name ? ' <b class="bad">(예금주 다름)</b>' : ''}`)}</table>
+          ${field('계좌', `${esc(normBank(c.bank))} ${esc(c.account)} · ${esc(c.holder)}${c.holder !== c.name ? ' <b class="bad">(예금주 다름)</b>' : ''}`)}</table>
         <h3>지부활동 내용</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.content)}</div>
         ${actAtt(c.typed).length ? `<h3>참석자 명단 (${actAtt(c.typed).length}명)</h3><table><tr><th>직책</th><th>성명</th></tr>${actAtt(c.typed).map(r => `<tr><td>${esc(r.title)}</td><td>${esc(r.name)}</td></tr>`).join('')}</table>`
           : c.typed ? `<h3>타이핑 기록</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.typed)}</div>` : ''}
