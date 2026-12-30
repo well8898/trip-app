@@ -1,8 +1,9 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300602';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300602';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300742';
+import { ACT_ROLES, ACT_BUDGET_NOTE, branchGroup, activityCheck } from './activity.js?v=202612300742';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300742';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -75,7 +76,8 @@ async function upload(file, label) {
 }
 
 // ── 상태 ──
-const S = { me: null, branches: [], trips: [], view: 'boot', trip: null, f: null, cur: 0, busy: false, error: '', setup: null, done: null, routeCache: {} };
+const S = { me: null, branches: [], trips: [], view: 'boot', trip: null, f: null, cur: 0, busy: false, error: '', setup: null, done: null, routeCache: {},
+  tab: 'trip', a: null, acts: undefined, actErr: '', actSeq: 0, actId: null, actClaim: null, actDone: null, uploading: 0 };
 const draftKey = id => 'trip-draft:' + S.me.emp_no + ':' + id;
 const saveDraft = () => { if (S.trip && S.f) try { localStorage.setItem(draftKey(S.trip.id), JSON.stringify({ ...S.f, savedAt: Date.now() })); S.savedAt = Date.now(); } catch (_) { /* 저장 못 해도 진행 */ } };
 // 저장된 초안의 사진 미리보기(blob:)는 새로 열면 사라지므로 이름만 보여 줌
@@ -774,8 +776,206 @@ function loginHtml() {
     <p class="hint">5번 틀리면 잠겨요.</p><p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
 }
 
+// ══ 지부 활동비 (출장 청구와 따로: 탭 · 목록 · 차례 입력 · 보기) ══
+// 고치는 중인 내용은 S.a 에 둠 (출장의 S.f 와 섞이지 않게)
+const ACT_MAX_PHOTOS = 20, ACT_MAX_PEOPLE = 999, ACT_MAX_AMOUNT = 99999999;   // 서버 제한과 같게
+const readTab = () => { try { return localStorage.getItem('home-tab') === 'act' ? 'act' : 'trip'; } catch (_) { return 'trip'; } };
+const homeTabs = () => `<div class="tabs" role="group" aria-label="청구 종류">${[['trip', '출장 여비'], ['act', '지부 활동비']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join('')}</div>`;
+const actDraftKey = id => 'act-draft:' + S.me.emp_no + ':' + (id || 'new');
+const actSave = () => { if (S.a) try { localStorage.setItem(actDraftKey(S.a.id), JSON.stringify(S.a)); S.savedAt = Date.now(); } catch (_) { /* 저장 못 해도 진행 */ } };
+const actDrop = id => { try { localStorage.removeItem(actDraftKey(id)); } catch (_) { /* 무시 */ } };
+// 새로 열면 사라지는 blob: 미리보기는 이름만 보여 줌
+function actLoad(id) {
+  try {
+    const d = JSON.parse(localStorage.getItem(actDraftKey(id)) || 'null');
+    if (!d || !Array.isArray(d.proofs) || !Array.isArray(d.receipts)) return null;
+    [...d.proofs, ...d.receipts].forEach(p => { if (String(p.thumb).startsWith('blob:')) p.thumb = ''; });
+    return d;
+  } catch (_) { return null; }
+}
+const actBlank = () => ({ id: null, role: '', date: '', time: '', place: '', people: '', content: '', amount: '', typed: '', proofs: [], receipts: [],
+  bank: S.me.bank || '', account: S.me.account || '', holder: S.me.holder || S.me.name });
+// 보완요청 청구 → 고치는 내용 (이전 사진은 kept)
+function actFromClaim(c) {
+  const old = kind => c.files.filter(x => x.kind === kind).map(x => ({ path: x.path, name: x.name, thumb: x.url, kept: true }));
+  return { id: c.id, role: c.role, date: c.act_date, time: c.act_time || '', place: c.place, people: String(c.people), content: c.content,
+    amount: commas(c.amount), typed: c.typed || '', proofs: old('proof'), receipts: old('receipt'), bank: c.bank, account: c.account, holder: c.holder };
+}
+const actGroup = () => { const b = S.branches.find(x => x.name === S.me.branch); return b ? branchGroup(b.region) : ''; };
+const actChip = c => c.paid_on ? '<span class="chip ok">지급</span>'
+  : { '제출': '<span class="chip mute">확인 중</span>', '보완요청': '<span class="chip warn">보완요청</span>', '확인완료': '<span class="chip ok">확인완료</span>' }[c.status] || '';
+
+// ── 목록 ──
+async function actFetchList() {
+  const seq = ++S.actSeq; S.acts = null; S.actErr = '';
+  let items = null, err = '';
+  try { items = (await api('act.list')).items; } catch (e) { err = e.message; }
+  if (seq !== S.actSeq) return;
+  S.acts = items; S.actErr = err;
+  if (S.view === 'home') render();
+}
+function actHomeHtml() {
+  if (S.acts === undefined) actFetchList();
+  const card = c => `<button type="button" class="trip trip2 ${c.status === '보완요청' ? '' : 'mute'}" data-actid="${esc(c.id)}">
+      <span class="t1"><b>${esc(c.place)}</b>${actChip(c)}</span>
+      <span class="meta">${md(c.act_date)} · ${esc(c.role)} · ${won(c.amount)}${c.paid_on ? ` · ${md(c.paid_on)} 지급` : ''}</span>
+      ${c.status === '보완요청' ? `<span class="memo">${esc(c.fix_memo || '담당자 메모를 확인해 주세요.')}</span>` : ''}
+      <span class="go"><span>${c.status === '보완요청' ? '고쳐서 다시 내기' : c.status === '제출' ? '제출 내용 보기' : '청구서 보기'}</span><span aria-hidden="true">›</span></span></button>`;
+  return `<div class="homehd"><h1>지부 활동비</h1></div><p class="sub">${esc(S.me.name)} 님 · 지부장·대의원만 청구할 수 있어요</p>
+    <button type="button" class="btn" id="actNew">새 활동비 청구</button>
+    ${S.actErr ? `<div class="note bad" role="alert">${esc(S.actErr)}</div><button type="button" class="btn line sm" id="actRetry">다시 불러오기</button>`
+      : !S.acts ? '<div class="spin" role="status" aria-label="불러오는 중"></div>'
+      : S.acts.length ? `<div class="sect">내 활동비 청구</div>${S.acts.map(card).join('')}` : '<div class="note">아직 낸 활동비 청구가 없어요.</div>'}`;
+}
+function actGoHome() { S.view = 'home'; S.tab = 'act'; S.a = null; S.savedAt = 0; S.acts = undefined; render(); scrollTop(); }
+
+// ── 차례 입력 (7단계) ──
+const actIn = (k, label, attr = '', cls = '') => `<label class="field"><span>${label}</span><input class="in ${cls}" id="a_${k}" data-ak="${k}" value="${esc(S.a[k])}" ${attr}></label>`;
+const actArea = (k, label, attr = '') => `<label class="field"><span>${label}</span><textarea class="in" id="a_${k}" data-ak="${k}" rows="5" maxlength="2000" ${attr}>${esc(S.a[k])}</textarea></label>`;
+const actPhotos = (k, label) => `${thumbs(S.a[k], k)}${photoBtn(label, `data-aup="${k}"`, S.a[k].length > 0)}`;
+const between = (v, max) => { const s = String(v).replaceAll(',', '').trim(); return /^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= max; };   // activityCheck와 같은 정수 규칙
+const actInput7 = a => ({ role: a.role, date: a.date, time: a.time.trim(), place: a.place.trim(), people: a.people.trim(), content: a.content.trim(),
+  amount: a.amount, typed: a.typed.trim(), bank: a.bank.trim(), account: a.account.trim(), holder: a.holder.trim() });
+function actReviewWhy() {
+  const a = S.a;
+  try { activityCheck({ ...actInput7(a), proofs: a.proofs.length, receipts: a.receipts.length }); } catch (e) { return e.message; }
+  if (a.proofs.length + a.receipts.length > ACT_MAX_PHOTOS) return `사진은 한 청구에 ${ACT_MAX_PHOTOS}장까지 올릴 수 있어요`;
+  if (!a.bank.trim() || !a.account.trim() || !a.holder.trim()) return '입금 계좌 정보를 모두 입력해 주세요';
+  if (!/^[\d-]{6,30}$/.test(a.account.trim())) return '계좌번호는 숫자와 - 만 입력해 주세요';
+  return '';
+}
+function actSteps() {
+  const a = S.a;
+  const step = (id, t, why, body) => ({ id, t, ok: () => !why() && !S.uploading, why: () => S.uploading ? '사진을 올리는 중이에요. 잠시만 기다려 주세요' : why(), body });
+  return [
+    step('role', '직위', () => ACT_ROLES.includes(a.role) ? '' : '직위를 골라 주세요',
+      () => `<h2>어떤 직위로 청구하나요?</h2>${ch('actRole', ACT_ROLES.map(r => [r]), 'two', a.role)}<div class="note">${esc(ACT_BUDGET_NOTE)}</div>`),
+    step('when', '일시·장소', () => !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ? '활동 일자를 선택해 주세요' : !a.place.trim() ? '활동 장소를 입력해 주세요' : '',
+      () => `<h2>언제, 어디에서 활동했나요?</h2>${actIn('date', '활동 일자', 'type="date"')}${actIn('time', '활동 시간 (안 적어도 돼요)', 'maxlength="20" placeholder="예: 14:00~16:00"')}
+        ${actIn('place', '활동 장소', 'maxlength="60" placeholder="예: 대전지사 회의실"')}`),
+    step('who', '인원·내용', () => !between(a.people, ACT_MAX_PEOPLE) ? '참석 인원(조합원만)을 1명에서 999명 사이로 입력해 주세요' : !a.content.trim() ? '활동 내용을 입력해 주세요' : '',
+      () => `<h2>누구와 무엇을 했나요?</h2>${actIn('people', '참석 인원 (조합원만)', 'inputmode="numeric" maxlength="4" placeholder="예: 12"', 'r')}
+        ${actArea('content', '지부활동 내용', 'placeholder="예: 지부 조합원 간담회 (근무환경 의견 모으기)"')}`),
+    step('amount', '사용 금액', () => between(a.amount, ACT_MAX_AMOUNT) ? '' : '금액을 1원에서 99,999,999원 사이 숫자로 입력해 주세요',
+      () => `<h2>얼마를 쓰셨나요?</h2>${actIn('amount', '사용 금액 (원)', 'inputmode="numeric" maxlength="11" placeholder="예: 120,000"', 'r')}`),
+    step('proof', '활동 증빙', () => a.proofs.length || a.typed.trim().length >= 10 ? '' : '활동 증빙 사진을 올리거나 타이핑 기록을 10자 이상 입력해 주세요',
+      () => `<h2>활동 증빙을 올려 주세요</h2><p class="sub">활동 사진이나 참석자 서명부를 찍어 올려 주세요.</p>${actPhotos('proofs', '활동 증빙 사진')}
+        <div class="note">참석자 서명을 받기 어려우면 참석자와 활동 결과를 직접 적어도 돼요 (10자 이상).</div>
+        ${actArea('typed', '타이핑 기록으로 대신하기', 'placeholder="예: 참석자 홍길동 외 11명, 근무환경 의견을 모아 지부에 전달함"')}`),
+    step('receipt', '영수증', () => a.receipts.length ? '' : '영수증 사진을 1장 이상 올려 주세요',
+      () => `<h2>영수증을 올려 주세요</h2><p class="sub">카드전표나 현금영수증을 찍어 올려 주세요.</p>${actPhotos('receipts', '영수증 사진')}`),
+    step('review', '확인·제출', actReviewWhy, actReviewScreen),
+  ];
+}
+function actRows(rows, go) {
+  return rows.map(([label, value, step]) => `<div class="l"><span>${label}</span><b style="white-space:pre-wrap">${esc(value)}</b>${go && step ? `<button type="button" class="fix" data-go="${step}">수정</button>` : ''}</div>`).join('');
+}
+function actReviewScreen() {
+  const a = S.a;
+  return `<h2>이대로 제출할까요?</h2>
+    ${S.error ? `<div class="note bad" role="alert" id="err">${esc(S.error)}</div>` : ''}
+    <div class="total"><span>청구 금액</span><strong>${won(num(a.amount))}</strong></div>
+    <div class="sum">${actRows([['소속/지부', [S.me.branch, actGroup()].filter(Boolean).join(' · ')], ['성명', S.me.name]])}
+      ${actRows([['직위', a.role, 'role'], ['활동 일시', [a.date && md(a.date), a.time].filter(Boolean).join(' '), 'when'], ['장소', a.place, 'when'],
+        ['참석 인원 (조합원만)', `${a.people}명`, 'who'], ['활동 내용', a.content, 'who'], ['활동 증빙', [a.proofs.length && `사진 ${a.proofs.length}장`, a.typed.trim() && '타이핑 기록'].filter(Boolean).join(' · '), 'proof'],
+        ['영수증', `${a.receipts.length}장`, 'receipt']], true)}</div>
+    <div class="card">${actIn('bank', '은행', 'maxlength="30"')}${actIn('account', '계좌번호', 'inputmode="numeric" maxlength="30"')}
+      ${actIn('holder', '예금주 <small class="k">(본인 이름 계좌만 · 다르면 담당자가 확인해요)</small>', 'maxlength="30"')}</div>
+    <div class="savedsig">${sigSrc() ? `<img src="${esc(sigSrc())}" alt="서명">` : ''}<span>저장된 서명으로 서명해요. 제출하면 청구서 PDF가 만들어져 담당자에게 가요.</span></div>`;
+}
+async function actSubmit() {
+  const a = S.a; if (S.busy || actReviewWhy() || S.uploading) return;
+  S.busy = true; S.error = ''; render();
+  const fresh = list => list.filter(p => !p.kept).map(p => ({ path: p.path, name: p.name }));
+  try {
+    const body = { ...actInput7(a), proofs: fresh(a.proofs), receipts: fresh(a.receipts), keep: [...a.proofs, ...a.receipts].filter(p => p.kept).map(p => p.path) };
+    if (a.id) body.id = a.id;
+    const r = await api('act.submit', body);
+    actDrop(a.id);
+    Object.assign(S.me, { bank: body.bank, account: body.account, holder: body.holder });
+    S.actDone = { ...r, amount: num(a.amount) }; S.a = null; S.savedAt = 0; S.view = 'actDone';
+  } catch (e) { S.error = e.message; }
+  S.busy = false; render(); if (S.view === 'actDone') scrollTop();
+}
+const actDoneHtml = () => `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.actDone.amount)}<br>담당자가 검토해요. 보완요청이 오면 지부 활동비 목록에서 볼 수 있어요.</p>
+  ${S.actDone.pdf ? '<button type="button" class="btn line" id="actPdf">청구서 PDF 받기</button>' : ''}<button type="button" class="btn ghost" id="actHome">활동비 목록으로</button></div>`;
+
+// ── 낸 청구 보기 ──
+async function actOpen(id) {
+  S.view = 'actView'; S.actClaim = null; S.actId = id; render(); scrollTop();
+  try {
+    const c = await api('act.view', { id });
+    if (S.view !== 'actView' || S.actId !== id) return;
+    S.actClaim = c; render();
+  } catch (e) { toast(e.message); if (S.view === 'actView') actGoHome(); }
+}
+function actViewHtml() {
+  const c = S.actClaim;
+  if (!c) return '<div class="spin" role="status" aria-label="불러오는 중"></div>';
+  const open = ['제출', '보완요청'].includes(c.status) && !c.paid_on;
+  const shots = (kind, label) => { const list = c.files.filter(x => x.kind === kind);
+    return list.length ? `<div class="sect">${label}</div><div class="thumbs">${list.map(x => `<a class="thumb" href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="${esc(x.name)}"></a>`).join('')}</div>` : ''; };
+  return `<h2>${esc(c.place)}</h2><p class="sub">${md(c.act_date)} · ${esc(c.role)} ${actChip(c)}</p>
+    ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo || '담당자 메모를 확인해 주세요.')}</div>` : ''}
+    <div class="sum">${actRows([['청구금액', won(c.amount)], ...(c.paid_on ? [['지급일', md(c.paid_on)]] : []), ['소속/지부', [c.branch, c.branch_group].filter(Boolean).join(' · ')],
+      ['활동 일시', [md(c.act_date), c.act_time].filter(Boolean).join(' ')], ['장소', c.place], ['참석 인원 (조합원만)', `${c.people}명`], ['활동 내용', c.content],
+      ...(c.typed ? [['타이핑 기록', c.typed]] : []), ['입금 계좌', `${c.bank} ${c.account} (${c.holder})`]])}</div>
+    ${shots('proof', '활동 증빙')}${shots('receipt', '영수증')}
+    ${c.pdf ? '<button type="button" class="btn line" id="actPdf">청구서 PDF 받기</button>' : ''}
+    ${open && c.status === '보완요청' ? '<button type="button" class="btn" id="actRedo">고쳐서 다시 내기</button>' : ''}
+    ${open ? '<button type="button" class="btn ghost danger" id="actDel">이 청구 지우기</button><p class="sub" style="text-align:center;margin-top:-4px">잘못 올렸다면 지우고 처음부터 다시 청구할 수 있어요.</p>'
+      : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
+}
+
+// ── 눌림 · 입력 · 사진 ──
+function actStart(form, resumed) {
+  S.a = form; S.view = 'act'; S.cur = 0; S.error = ''; S.savedAt = 0; render(); scrollTop();
+  if (resumed) toast('쓰던 내용을 이어서 해요');
+}
+async function actClick(el) {
+  if (S.busy) return;
+  if (el.dataset.tab) { S.tab = el.dataset.tab; S.acts = undefined; try { localStorage.setItem('home-tab', S.tab); } catch (_) { /* 무시 */ } return render(); }
+  if (el.dataset.actid) return actOpen(el.dataset.actid);
+  if (el.id === 'actNew') { const d = actLoad(null); return actStart(d || actBlank(), !!d); }
+  if (el.id === 'actRetry') { S.acts = undefined; return render(); }
+  if (el.id === 'actHome') return actGoHome();
+  if (el.id === 'actPdf') { const v = S.view === 'actDone' ? S.actDone : S.actClaim; return savePdf(v.pdf, v.pdf_name); }
+  if (el.id === 'actDel') {
+    if (!confirm('이 청구를 지울까요?\n올린 사진과 청구서 PDF도 함께 지워지고 되돌릴 수 없어요.\n지운 뒤에는 처음부터 다시 청구하면 돼요.')) return;
+    const id = S.actClaim.id;
+    try { await api('act.delete', { id }); } catch (e) { return toast(e.message); }
+    actDrop(id); actGoHome(); return toast('청구를 지웠어요. 다시 청구할 수 있어요.');
+  }
+  if (el.id === 'actRedo') {   // 다시 내다가 나갔으면 고치던 내용으로 이어서 (사진 주소는 새로 받은 것으로)
+    const c = S.actClaim, key = `${c.status}|${c.fix_memo || ''}|${c.submitted_at}`, d = actLoad(c.id), resumed = !!d && d.redoOf === key;
+    if (resumed) for (const p of [...d.proofs, ...d.receipts]) if (p.kept) p.thumb = c.files.find(x => x.path === p.path)?.url || '';
+    return actStart(resumed ? d : { ...actFromClaim(c), redoOf: key }, resumed);
+  }
+  // 여기부터는 차례 입력 화면
+  if (el.classList.contains('choice')) { S.a.role = el.dataset.v; actSave(); return render(); }
+  if (el.dataset.go) { S.cur = actSteps().findIndex(s => s.id === el.dataset.go); S.error = ''; render(); return scrollTop(); }
+  if (el.dataset.del) { S.a[el.dataset.del].splice(+el.dataset.i, 1); actSave(); return render(); }
+}
+function actType(t) {
+  const k = t.dataset.ak; if (!k || S.busy) return;
+  if (k === 'amount') t.value = commas(t.value);
+  S.a[k] = t.value; actSave(); refresh();
+}
+async function actUpload(t) {
+  const a = S.a, k = t.dataset.aup, lab = t.closest('.photo'); lab?.classList.add('busy');
+  S.uploading++; refresh();
+  try {
+    for (const file of [...t.files]) {
+      if (a.proofs.length + a.receipts.length >= ACT_MAX_PHOTOS) { toast(`사진은 한 청구에 ${ACT_MAX_PHOTOS}장까지 올릴 수 있어요`); break; }
+      a[k].push(await upload(file, k === 'proofs' ? '활동 증빙' : '영수증'));
+      if (S.a === a) actSave();
+    }
+  } catch (e) { toast(e.message); }
+  S.uploading--; render();
+}
+
 // ══ 그리기 ══
-function screens() { return S.view === 'setup' ? setupScreens() : S.view === 'claim' ? claimScreens() : []; }
+function screens() { return S.view === 'setup' ? setupScreens() : S.view === 'claim' ? claimScreens() : S.view === 'act' ? actSteps() : []; }
 function render() {
   const flow = screens();
   $('foot').hidden = !flow.length; $('barW').hidden = !flow.length;
@@ -787,7 +987,9 @@ function render() {
     $('back').disabled = S.login.mode === 'login' && !S.login.empOk;
     $('scr').innerHTML = loginHtml(); return;
   }
-  if (S.view === 'home') { $('ttl').textContent = '내 출장'; $('top').classList.add('home'); $('scr').innerHTML = homeHtml(); return; }
+  if (S.view === 'home') { $('ttl').textContent = S.tab === 'act' ? '지부 활동비' : '내 출장'; $('top').classList.add('home'); $('scr').innerHTML = homeTabs() + (S.tab === 'act' ? actHomeHtml() : homeHtml()); return; }
+  if (S.view === 'actView') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = actViewHtml(); return; }
+  if (S.view === 'actDone') { $('ttl').textContent = '제출 완료'; $('scr').innerHTML = actDoneHtml(); return; }
   if (S.view === 'trip') { $('ttl').textContent = '청구 내용'; $('scr').innerHTML = S.tripView ? tripHtml(S.trip, S.tripView) : '<div class="spin"></div>'; return; }
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
@@ -800,7 +1002,7 @@ function render() {
   $('ttl').textContent = s.t;
   $('cnt').textContent = `${S.cur + 1} / ${flow.length}`;
   $('bar').style.width = ((S.cur + 1) / flow.length * 100) + '%';
-  $('back').disabled = S.view === 'setup' && S.cur === 0 && !profileDone();   // 첫 설정은 건너뛸 수 없음
+  $('back').disabled = (S.view === 'setup' && S.cur === 0 && !profileDone()) || (S.view === 'act' && S.busy);   // 첫 설정은 건너뛸 수 없음 · 보내는 중엔 못 나감
   $('scr').innerHTML = s.body();
   $('next').textContent = s.id === 'review' ? (S.busy ? '제출하는 중…' : '제출하기') : s.id === 'sign' ? '저장하기' : '다음';
   refresh();
@@ -821,7 +1023,7 @@ function refresh() {
     const p = preview(S.f);
     if (!p.error) info = `예상 청구금액 <b>${won(p.totals.total)}</b>`;
   }
-  if (S.view === 'claim' && S.savedAt) {
+  if ((S.view === 'claim' || S.view === 'act') && S.savedAt) {
     const t = new Date(S.savedAt);
     info += `${info ? ' · ' : ''}자동 저장됨 ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   }
@@ -834,6 +1036,7 @@ async function next() {
   const flow = screens(), s = flow[S.cur];
   if (S.view === 'setup' && s.id === 'sign') return saveSetup();
   if (S.view === 'claim' && s.id === 'review') return submit();
+  if (S.view === 'act') { if (s.id === 'review') return actSubmit(); S.cur++; actSave(); render(); return scrollTop(); }
   if (S.view === 'claim' && s.id === 'trans') {   // 길찾기는 교통을 고른 뒤 한 번에
     S.cur++; render(); scrollTop();
     await Promise.all(S.f.legs.filter(moving).map(findRoute)); saveDraft(); render(); return;
@@ -849,6 +1052,12 @@ function back() {
     return render();
   }
   if (S.view === 'trip') { S.view = 'home'; return render(); }
+  if (S.view === 'actView' || S.view === 'actDone') return actGoHome();
+  if (S.view === 'act') {
+    if (S.busy) return;
+    if (S.cur > 0) { S.cur--; S.error = ''; render(); return scrollTop(); }
+    return S.a.id ? actOpen(S.a.id) : actGoHome();
+  }
   if (S.view === 'done') { S.view = 'home'; return loadMe().then(render); }
   if (S.cur > 0) { S.cur--; S.error = ''; render(); scrollTop(); return; }
   S.view = 'home'; S.editLeg = null; render();
@@ -910,6 +1119,7 @@ $('next').onclick = () => next();
 $('back').onclick = () => back();
 $('scr').addEventListener('click', async e => {
   const el = e.target.closest('button, [data-trip]'); if (!el) return;
+  if (S.view === 'act' || S.view === 'actView' || S.view === 'actDone' || el.dataset.tab || el.dataset.actid || el.id === 'actNew' || el.id === 'actRetry') return actClick(el);
   const f = S.f, L = S.login;
   // 로그인
   if (el.id === 'toFirst') { Object.assign(L, { mode: 'first', err: '', pin: '', pin1: '' }); return render(); }
@@ -997,6 +1207,7 @@ const sortLegs = () => { S.f.legs = S.f.legs.map((l, i) => [l, i]).sort((a, b) =
 
 $('scr').addEventListener('input', e => {
   const t = e.target, f = S.f, st = S.setup;
+  if (S.view === 'act') return actType(t);
   if (S.view === 'login') {
     if (t.id === 'l_emp') S.login.emp = t.value.trim();
     if (t.id === 'l_name') S.login.name = t.value;
@@ -1047,6 +1258,7 @@ $('scr').addEventListener('input', e => {
 });
 $('scr').addEventListener('change', async e => {
   const t = e.target;
+  if (S.view === 'act') { if (t.type === 'file' && t.files?.length) actUpload(t); return; }
   if (t.type === 'file' && t.files?.length) {
     const lab = t.closest('.photo'); lab?.classList.add('busy');
     const f = S.f;
@@ -1139,7 +1351,7 @@ async function doAgree() {
 }
 async function loadMe() {
   const r = await api('me');
-  S.me = r.me; S.branches = r.branches; S.trips = r.trips;
+  S.me = r.me; S.branches = r.branches; S.trips = r.trips; S.acts = undefined; S.tab = readTab();
   if (S.me.hasSignature && !S.me.signatureUrl) {
     const { data } = await sb.storage.from('claims').createSignedUrl(`sign/${S.me.emp_no}/signature.png`, 3600);
     S.me.signatureUrl = data?.signedUrl || '';
