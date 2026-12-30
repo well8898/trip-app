@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612160121';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612160121';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300435';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300435';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -31,6 +31,17 @@ const CAR_REASONS = [
 ];
 
 // ── 서버 ──
+
+// 청구서 PDF를 '출장명_사번_이름_날짜.pdf' 이름으로 받기 (모두 받기와 같은 이름)
+async function savePdf(url, name) {
+  try {
+    const r = await fetch(url); if (!r.ok) throw new Error();
+    const u = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a'); a.href = u; a.download = name || '청구서.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  } catch (_) { window.open(url, '_blank'); }
+}
 async function api(action, body = {}) {
   const { data } = await sb.auth.getSession();
   const res = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY,
@@ -716,7 +727,7 @@ function tripHtml(t, view) {
       <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</b></div></div>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${String(c.notes || '').split('\n').filter(l => l.startsWith('담당자 수정')).map(l => `<div class="note warn">${esc(l)}</div>`).join('')}
-    ${view.pdf ? `<a class="btn line" href="${esc(view.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}
+    ${view.pdf ? `<button type="button" class="btn line" id="savePdf">청구서 PDF 받기</button>` : ''}
     ${['제출', '보완요청'].includes(c.status) && !t.closed ? '<button type="button" class="btn" id="redo">수정 후 다시 제출</button><button type="button" class="btn ghost danger" id="delClaim">이 청구 지우기</button><p class="sub" style="text-align:center;margin-top:-4px">잘못 올렸다면 지우고 처음부터 다시 청구할 수 있어요.</p>'
       : ['제출', '보완요청'].includes(c.status) ? '<div class="note warn">출장이 마감되어 앱에서 고칠 수 없어요. 담당자에게 문의해 주세요.</div>'
       : '<div class="note ok">확인이 끝났어요. 고칠 것이 있으면 담당자에게 말해 주세요.</div>'}`;
@@ -778,7 +789,7 @@ function render() {
   if (S.view === 'done') {
     $('ttl').textContent = '제출 완료';
     $('scr').innerHTML = `<div class="doneBox"><div class="okc">✓</div><h2>제출 완료</h2><p class="sub">총 ${won(S.done.totals.total)}<br>담당자가 검토해요. 규정에 맞게 담당자가 수정하거나 보완요청을 하면 출장 목록에서 볼 수 있어요.</p>
-      ${S.done.pdf ? `<a class="btn line" href="${esc(S.done.pdf)}" target="_blank" rel="noopener">청구서 PDF 보기</a>` : ''}<button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
+      ${S.done.pdf ? `<button type="button" class="btn line" id="savePdf">청구서 PDF 받기</button>` : ''}<button type="button" class="btn ghost" id="home">출장 목록으로</button></div>`;
     return;
   }
   S.cur = Math.max(0, Math.min(S.cur, flow.length - 1));
@@ -910,6 +921,7 @@ $('scr').addEventListener('click', async e => {
   if (el.id === 'morePast') { S.morePast = true; return render(); }
   if (el.id === 'home') { S.view = 'home'; await loadMe(); return render(); }
   if (el.dataset.trip) return openTrip(el.dataset.trip);
+  if (el.id === 'savePdf') { const v = S.view === 'done' ? S.done : S.tripView; return savePdf(v.pdf, v.pdf_name); }
   if (el.id === 'delClaim') {
     if (!confirm('이 청구를 지울까요?\n올린 사진과 청구서 PDF도 함께 지워지고 되돌릴 수 없어요.\n지운 뒤에는 처음부터 다시 청구하면 돼요.')) return;
     try { await api('delete_claim', { claim_id: S.tripView.claim.id }); } catch (e) { return toast(e.message); }

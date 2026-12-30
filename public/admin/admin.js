@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612160121';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612160121';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300435';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300435';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -15,6 +15,17 @@ const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800); };
 
+
+// 청구서 PDF를 '출장명_사번_이름_날짜.pdf' 이름으로 받기 (모두 받기와 같은 이름)
+async function savePdf(url, name) {
+  try {
+    const r = await fetch(url); if (!r.ok) throw new Error();
+    const u = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a'); a.href = u; a.download = name || '청구서.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  } catch (_) { window.open(url, '_blank'); }
+}
 async function api(action, body = {}) {
   const { data } = await sb.auth.getSession();
   const res = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY,
@@ -279,7 +290,7 @@ function detailHtml() {
     <div class="scroll"><table><tr>${t.closed ? '' : `<th class="tck" style="width:36px"><input type="checkbox" id="rmAll" aria-label="미제출자 모두 고르기" ${shown.some(p => !p.claim) && shown.filter(p => !p.claim).every(p => S.rmSel?.has(p.emp_no)) ? 'checked' : ''}></th>`}<th>이름</th><th>소속</th><th>교통</th><th class="n">청구액</th><th>상태</th><th></th></tr>
       ${shown.map(p => { const cl = p.claim;
         const fl = cl?.status === '제출' ? flagsOf(p) : [];
-        const menu = cl ? [`<button type="button" data-pdf="${cl.id}">청구서 PDF 보기</button>`,
+        const menu = cl ? [`<button type="button" data-pdf="${cl.id}">청구서 PDF 받기</button>`,
             cl.photos_archived ? '' : `<button type="button" data-edit="${cl.id}" data-name="${esc(p.name)}">내용 수정</button><button type="button" data-remake="${cl.id}">PDF 다시 만들기</button>`,
             cl.status === '보완요청' ? `<button type="button" data-notify="${esc(p.emp_no)}">보완요청 알림 문구</button>` : '',
             ['보완요청', '확인완료'].includes(cl.status) && !t.closed ? `<button type="button" data-undo="${cl.id}">${cl.status === '확인완료' ? '확인 취소' : '보완요청 취소'}</button>` : '',
@@ -575,13 +586,13 @@ $('main').addEventListener('click', async e => {
     if (r) { await loadDetail(t.id); render(); } return;
   }
   // 현황 처리
-  if (el.dataset.pdf) { const w = window.open('', '_blank'); const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf && w) w.location = r.pdf; else w?.close(); return; }
+  if (el.dataset.pdf) { const r = await run(() => api('claim', { claim_id: el.dataset.pdf })); if (r?.pdf) await savePdf(r.pdf, r.pdf_name); return; }
   if (el.dataset.delclaim) {
     if (!confirm(`${el.dataset.name}님의 청구를 지울까요?\n올린 사진과 청구서 PDF도 함께 지워지고 되돌릴 수 없어요.\n대상자에는 남아서 다시 청구할 수 있어요.`)) return;
     const r = await run(() => api('admin.delete_claim', { claim_id: el.dataset.delclaim }), '청구를 지웠어요');
     if (r) reload(); return;
   }
-  if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) window.open(r.pdf, '_blank'); return; }
+  if (el.dataset.remake) { const r = await run(() => api('admin.remake_pdf', { claim_id: el.dataset.remake }), 'PDF를 다시 만들었어요'); if (r?.pdf) await savePdf(r.pdf, r.pdf_name); return; }
   if (el.dataset.car) { if (await carDecide(el.dataset.cid, el.dataset.car, el.dataset.name, el.dataset.amt, el.closest('.carcmp2'))) reload(); return; }
   if (el.dataset.rv) return openReview(el.dataset.rv);
   if (el.id === 'rvStart') { const q = rvQueue(); return q.length ? openReview(q[0]) : null; }
@@ -937,7 +948,7 @@ function rvHtml() {
     <div class="dfoot">
       ${open || c.status === '확인완료' ? `<button type="button" class="btn line sm" style="color:var(--bad)" data-rvfix="1">보완요청</button>` : ''}
       ${!c.archived && !c.paid_on && c.status !== '마감' ? '<button type="button" class="btn line sm" data-rvedit="1">내용 수정</button>' : ''}
-      ${c.pdf ? `<a class="btn line sm" href="${esc(c.pdf)}" target="_blank" rel="noopener">PDF 보기</a>` : ''}
+      ${c.pdf ? `<button type="button" class="btn line sm" data-rvpdf="1">PDF 받기</button>` : ''}
       <span class="grow">${open ? `${c.need.length ? `구간 확인 ${c.need.length - left.length}/${c.need.length}` : '확인할 구간 증빙 없음'}${car ? ' · <b>자가용 판단 필요</b>' : ''}${prePend(c) ? ' · <b>전일 숙박 판단 필요</b>' : ''}${left.length ? ` · 남은 구간 ${left.map(x => x + 1).join(', ')}번` : ''}` : c.status === '보완요청' ? '보완요청 보냄 · 직원이 고쳐서 다시 내면 확인 대기로 돌아와요' : '처리됨'}</span>
       ${open ? `<button type="button" class="btn" data-rvok="1" ${left.length || car || prePend(c) ? 'disabled' : ''}>확인완료${RV.queue.length > 1 ? ' 후 다음 사람 →' : ''}</button>` : ''}
     </div></aside>`;
@@ -1032,7 +1043,7 @@ function qDraw() {
   document.body.style.overflow = 'hidden';
 }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-rvclose],[data-rvrow],[data-rvpic],[data-rvz],[data-rvrot],[data-rvchk],[data-rvgo],[data-rvok],[data-rvfix],[data-rvedit],#rvRoot [data-car],#rvRoot [data-pre],[data-qok],[data-qmore],[data-qfix],[data-qall]');
+  const b = e.target.closest('[data-rvclose],[data-rvrow],[data-rvpic],[data-rvz],[data-rvrot],[data-rvchk],[data-rvgo],[data-rvok],[data-rvfix],[data-rvedit],[data-rvpdf],#rvRoot [data-car],#rvRoot [data-pre],[data-qok],[data-qmore],[data-qfix],[data-qall]');
   if (!b || !$('rvRoot')?.contains(b)) return;
   const c = RV.c, ds = b.dataset;
   if (ds.rvclose) return RV.c && RV.quick ? (RV.c = null, qDraw()) : rvClose();
@@ -1059,6 +1070,7 @@ document.addEventListener('click', async e => {
     return rvNext(c.id);
   }
   if (ds.rvfix) return fixDialog(c.id, c.name, c.rows, () => (RV.quick ? (RV.quick.list = RV.quick.list.filter(x => x.id !== c.id), RV.c = null, reload(), qDraw()) : rvNext(c.id)), c.trip_name);
+  if (ds.rvpdf) return savePdf(c.pdf, c.pdf_name);
   if (ds.rvedit) { const id = c.id; await editDialog(id, c.name); $('dlg').addEventListener('close', () => rvLoad(id), { once: true }); return; }
   // 빠른 확인
   const Q = RV.quick; if (!Q) return;
