@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300435';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300435';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300549';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300549';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -41,10 +41,12 @@ const blocking = fl => (fl || []).filter(x => !String(x).startsWith('참고:'));
 const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판단');
 // 자가용: 직원이 적은 사유 + 구간별 실비 vs 서버가 찾은 같은 구간 열차·버스 요금 (직원에게는 안 보임)
 const carRows = cl => (cl.rows || []).map((r, i) => ({ r, i })).filter(({ r }) => r.transport === '자차' && r.km > 0 && r.carFare != null);
-const BASE_KO = { KTX: '열차', 버스: '버스', 없음: '대중교통 없음', 담당자: '담당자 입력' };
+const BASE_KO = { KTX: '열차', 버스: '버스', 없음: '대중교통 없음', 담당자: '담당자 입력', 직원: '직원 입력' };
+const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
 function carBox(cl, name) {
-  const cr = carRows(cl); if (!cr.length || !/^[1-5]\./.test(String(cl.fare_reason || ''))) return '';
-  const open = cl.status === '제출', cur = cl.car_decision;
+  const self = cl.fare_reason === CAR_RAIL;   // 사유 없음: 직원이 대중교통 요금으로 청구 (담당자는 요금만 확인)
+  const cr = carRows(cl); if (!cr.length || !(self || /^[1-5]\./.test(String(cl.fare_reason || '')))) return '';
+  const open = cl.status === '제출' && !self, cur = cl.car_decision;
   const has = r => r.baseKind && r.baseKind !== '없음' && r.baseFare > 0;
   const actual = cr.reduce((a, { r }) => a + r.carFare, 0);
   const miss = cr.filter(({ r }) => !r.baseKind);
@@ -52,15 +54,15 @@ function carBox(cl, name) {
   const cell = ({ r, i }) => r.baseKind ? `${r.baseKind === '없음' ? '대중교통 없음' : won(r.baseFare) + '원'}<br><span class="k">${esc(r.baseInfo || BASE_KO[r.baseKind] || '')}</span>`
     : `<span class="badge b-due">못 찾음</span>${open ? ` <input class="in r" data-cfare="${i}" inputmode="numeric" placeholder="요금 직접 입력" style="width:120px;padding:4px 8px;font-size:13.5px">` : ''}`;
   return `<div class="carcmp2"><b style="font-size:15.5px">자가용 이용 사유${!cur && open ? ' · 판단 필요' : ''}</b>
-    <div><b>${esc(cl.fare_reason)}</b></div>
-    <div class="said">직원이 적은 내용: “${esc(cl.fare_reason_detail || '(없음)')}”</div>
+    <div><b>${esc(self ? '해당 사유 없음 — 직원이 대중교통 요금으로 청구' : cl.fare_reason)}</b></div>
+    ${self ? '<div class="said">직원이 넣은 요금이 같은 날 같은 구간 KTX·기차(일반실)나 버스 요금과 맞는지 확인해 주세요. 자동 조회 요금이 더 적으면 그 금액으로 계산됐어요.</div>' : `<div class="said">직원이 적은 내용: “${esc(cl.fare_reason_detail || '(없음)')}”</div>`}
     <div class="scroll"><table><tr><th>구간</th><th class="n">자가용 실비</th><th class="n">같은 구간 대중교통 (자동 조회)</th></tr>
     ${cr.map(x => `<tr><td>${md(x.r.date)} ${esc(x.r.origin)} → ${esc(x.r.destination)}</td><td class="n">${won(x.r.carFare)}원</td><td class="n">${cell(x)}</td></tr>`).join('')}
     <tr><td><b>합계</b></td><td class="n"><b>${won(actual)}원</b></td><td class="n"><b>${won(rail)}원${miss.length ? ' + 입력' : ''}</b></td></tr></table></div>
     ${cur ? `<div><span class="badge ${cur === 'rail' ? 'b-due' : 'b-ok'}">현재: ${cur === 'rail' ? '사유 불인정 · 열차·버스 요금으로 지급' : '사유 인정 · 실비 지급'}</span></div>` : ''}
     ${open ? `<div class="acts">${cur !== 'actual' ? `<button type="button" class="btn sm" data-car="actual" data-cid="${cl.id}" data-name="${esc(name)}" data-amt="${actual}">사유 인정 · 실비 지급 (${won(actual)}원)</button>` : ''}
       ${cur !== 'rail' ? `<button type="button" class="btn line sm" style="color:var(--bad);border-color:var(--bad)" data-car="rail" data-cid="${cl.id}" data-name="${esc(name)}" data-amt="${rail}">사유 불인정 · 열차·버스 요금으로 지급</button>` : ''}</div>` : ''}
-    <div class="k">직원 화면에는 열차·버스 요금이 보이지 않아요. 실비가 더 적은 구간은 실비로 지급해요.</div></div>`;
+    <div class="k">${self ? '지급액은 대중교통 요금과 자가용 실비 중 적은 금액이에요. 요금이 틀리면 [내용 수정]이나 보완요청으로 고쳐 주세요.' : '직원 화면에는 열차·버스 요금이 보이지 않아요. 실비가 더 적은 구간은 실비로 지급해요.'}</div></div>`;
 }
 const STATUS = { 제출: 'b-sub', 보완요청: 'b-bad', 확인완료: 'b-ok', 마감: 'b-ok' };
 
