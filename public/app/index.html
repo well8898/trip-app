@@ -143,6 +143,7 @@ details.card summary::-webkit-details-marker{display:none}
 .sum{background:var(--paper);border-radius:22px;overflow:hidden;padding:4px 6px}
 .sum .l{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px}
 .sum .l:last-child{border-bottom:0}
+.sum .l.sm{padding:6px 14px 6px 24px;font-size:14px;border-bottom:0}
 .sum .l span{color:var(--muted);white-space:nowrap}
 .sum .l b{font-variant-numeric:tabular-nums;text-align:right;margin-left:auto;font-weight:600}
 .fix{background:none;border:0;color:var(--navy);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:0;white-space:nowrap}
@@ -300,6 +301,7 @@ label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outlin
 .att .attr .in{min-width:0;margin:0}
 .att .attx{width:40px;height:40px;border:0;background:none;color:var(--mute,#6b6b7b);font-size:16px;border-radius:10px;cursor:pointer}
 .att .attx:active{transform:scale(.95)}
+#back:disabled{visibility:hidden}   /* 첫 화면 등 갈 곳이 없으면 숨김 */
 </style>
 </head>
 <body>
@@ -312,6 +314,6 @@ label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outlin
   <div class="foot" id="foot" hidden><div class="info" id="info" hidden></div><button type="button" class="btn" id="next">다음</button><div class="hint" id="hint" role="status"></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=202612300957"></script>
+<script type="module" src="app.js?v=202612301004"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300957';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove, normBank } from '../app/rules.js?v=202612300957';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612301004';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove, normBank } from '../app/rules.js?v=202612301004';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -36,7 +36,7 @@ async function api(action, body = {}) {
 }
 const run = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message); return null; } };
 
-const S = { groups: [], grpMatch: [], grpName: '', tab: 'trips', peopleT: '전체', me: null, branches: [], emps: [], trips: [], sel: null, detail: null, form: null, staffQ: '', staffF: '전체', tripF: '진행 중', tripQ: '', peopleF: '전체', imp: null, impText: '' };
+const S = { groups: [], grpMatch: [], grpName: '', tab: 'trips', peopleT: '전체', me: null, branches: [], emps: [], trips: [], sel: null, detail: null, form: null, staffQ: '', staffF: '가입', tripF: '진행 중', tripQ: '', peopleF: '전체', imp: null, impText: '' };
 const blocking = fl => (fl || []).filter(x => !String(x).startsWith('참고:'));   // '참고:'는 확인을 막지 않음
 const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판단');
 // 자가용: 직원이 적은 사유 + 구간별 실비 vs 서버가 찾은 같은 구간 열차·버스 요금 (직원에게는 안 보임)
@@ -220,7 +220,7 @@ function tripsList() {
       <button type="button" class="btn line sm dzb" id="tDel" ${pk.length ? '' : 'disabled'}>삭제${pk.length ? ` (${pk.length})` : ''}</button></div>`; })()}
     <div class="scroll"><table><tr><th style="width:36px"><input type="checkbox" id="tAll" aria-label="모두 선택" ${list.length && list.every(t => (S.tpick || []).includes(t.id)) ? 'checked' : ''}></th><th>출장</th><th>기간</th><th class="n">대상</th><th>제출 현황</th></tr>
       ${list.map(t => { const c = t.counts || {}; const sub = Object.values(c).reduce((a, b) => a + b, 0);
-        return `<tr class="trow ${S.sel === t.id ? 'sel' : ''}" data-trip="${t.id}" tabindex="0"><td class="tck"><input type="checkbox" data-tpick="${t.id}" aria-label="${esc(t.name)} 선택" ${(S.tpick || []).includes(t.id) ? 'checked' : ''}></td><td><b>${esc(t.purpose)}</b><br><span class="k">${esc(t.destination)}${t.closed ? ' · 마감' : ' · 마감일 ' + md(t.deadline || addDays(t.end_date, 14))}</span></td>
+        return `<tr class="trow ${S.sel === t.id ? 'sel' : ''}" data-trip="${t.id}" tabindex="0"><td class="tck"><input type="checkbox" data-tpick="${t.id}" aria-label="${esc(t.name)} 선택" ${(S.tpick || []).includes(t.id) ? 'checked' : ''}></td><td><b>${esc(t.purpose)}</b><br><span class="k">${esc(t.destination)}${t.closed ? ' · 마감' : ' · 마감일 ' + md(t.deadline || addDays(t.end_date, 14))}</span>${!t.closed && (t.deadline || addDays(t.end_date, 14)) < today() ? ' <span class="badge b-bad">마감 경과</span>' : ''}</td>
           <td>${md(t.start_date)}${t.end_date !== t.start_date ? '~' + md(t.end_date) : ''}</td><td class="n">${t.members}</td>
           <td>${sub}/${t.members} 제출${c['보완요청'] ? ` <span class="badge b-bad">보완 ${c['보완요청']}</span>` : ''}${c['제출'] ? ` <span class="badge b-sub">확인 대기 ${c['제출']}</span>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="5" class="k">${S.trips.length ? '조건에 맞는 출장이 없어요.' : '아직 출장이 없어요.'}</td></tr>`}
     </table></div>
@@ -236,7 +236,7 @@ const tChip = t => `<span class="tt${t === '자차' ? ' car' : ''}">${esc(T_NAME
 function detailTab() {
   const pick = `<div class="backbar"><button type="button" class="btn ghost sm" id="toList">‹ 출장 목록</button>
     <select class="in" id="detailSel" aria-label="다른 출장 보기"><option value="">출장 고르기</option>${S.trips.map(t => `<option value="${t.id}" ${S.sel === t.id ? 'selected' : ''}>${esc(t.name)}${t.closed ? ' · 마감' : t.allPaid ? ' · 지급완료' : ''}</option>`).join('')}</select></div>`;
-  return pick + (S.detail ? detailHtml() : '<section class="panel"><p class="k">출장 목록에서 출장을 누르거나 위에서 골라 주세요.</p></section>');
+  return pick + (S.detail ? detailHtml() : S.trips.length ? '<section class="panel"><p class="k">불러오는 중…</p></section>' : '<section class="panel"><p class="k">아직 만든 출장이 없어요. [출장] 탭에서 출장을 만들어 주세요.</p></section>');
 }
 function detailHtml() {
   const { trip: t, people } = S.detail;
@@ -317,7 +317,9 @@ const appUrl = () => new URL('../app/', location.href).href;
 const empState = e => !e.active ? '퇴직·제외' : e.locked ? '잠김' : e.activated ? '가입' : '미가입';
 function staffTab() {
   const q = S.staffQ.trim(), F = S.staffF;
-  const list = S.emps.filter(e => (F === '전체' || empState(e) === F) && (!q || e.name.includes(q) || e.emp_no.includes(q) || String(e.branch || '').includes(q)));
+  // 찾을 때는 상태 칩과 상관없이 모든 직원에서 찾음
+  const list = S.emps.filter(e => (q || F === '전체' || empState(e) === F) && (!q || e.name.includes(q) || e.emp_no.includes(q) || String(e.branch || '').includes(q)));
+  const N = S.staffN || 100, adm = S.emps.filter(e => e.active && e.is_admin);
   const cnt = k => S.emps.filter(e => empState(e) === k).length;
   const p = S.imp;
   return `<div class="grid">
@@ -327,7 +329,7 @@ function staffTab() {
     <textarea class="in" id="impText" placeholder="20231234	홍길동	대전지사">${esc(S.impText || '')}</textarea>
     <button type="button" class="btn" id="impPrev">미리보기</button>
     ${p ? `<div class="card2">
-      <b>${p.total}명 읽음</b>
+      <b>${p.total.toLocaleString('ko-KR')}명 읽음</b>${(() => { const n = [...p.add, ...p.change, ...p.back].filter(r => !r.branch).length; return n ? ` <span class="badge b-bad">소속 미입력 ${n}명</span>` : ''; })()}
       <div class="legend"><span style="--c:var(--ok)">새로 ${p.add.length}</span><span style="--c:var(--warn)">변경 ${p.change.length}</span><span style="--c:var(--navy)">다시 사용 ${p.back.length}</span><span style="--c:var(--line)">그대로 ${p.same}</span></div>
       ${p.add.length ? `<details><summary>새로 추가 ${p.add.length}명</summary><ul class="mlist">${p.add.map(r => `<li>${esc(r.emp_no)} ${esc(r.name)} <span class="r k">${esc(r.branch || r.brRaw || '소속 없음')}</span></li>`).join('')}</ul></details>` : ''}
       ${p.change.length + p.back.length ? `<details open><summary>바뀌는 사람 ${p.change.length + p.back.length}명</summary><ul class="mlist">${[...p.change, ...p.back].map(r => `<li>${esc(r.emp_no)} ${esc(r.name)} <span class="r k">${esc(r.diff)}</span></li>`).join('')}</ul></details>` : ''}
@@ -343,17 +345,20 @@ function staffTab() {
     <div class="field"><span>대상자 — 이름이나 사번을 입력하고 고르거나, 엑셀에서 여러 명을 복사해 붙여넣으세요</span>${pickerHtml('grp', S.grpMatch)}</div>
     <button type="button" class="btn" id="grpSave">묶음 저장</button>
   </section>
-  <section class="panel full"><h2>직원 ${S.emps.length}명</h2>
-    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x)}</button>`).join('')}</div>
+  <section class="panel full"><h2>현재 담당자 ${adm.length}명</h2>
+    <ul class="mlist">${adm.map(e => `<li><b>${esc(e.name)}</b> <span class="k">${esc(e.emp_no)} · ${esc(e.branch || '소속 미입력')}</span><span class="r">${e.emp_no !== S.me?.emp_no ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="" data-name="${esc(e.name)}">담당자 해제</button>` : '<span class="k">나</span>'}</span></li>`).join('')}</ul>
+    <p class="k" style="margin:0">담당자는 아래 명단에서 앱에 가입한 사람만 지정할 수 있어요.</p></section>
+  <section class="panel full"><h2>직원 ${S.emps.length.toLocaleString('ko-KR')}명</h2>
+    <div class="acts">${['전체', '미가입', '가입', '잠김', '퇴직·제외'].map(x => `<button type="button" class="chipb" data-sf="${x}" aria-pressed="${F === x}">${x}${x === '전체' ? '' : ' ' + cnt(x).toLocaleString('ko-KR')}</button>`).join('')}</div>
     <div class="acts"><input class="in" id="staffQ" placeholder="이름·사번·소속으로 찾기" value="${esc(S.staffQ)}" style="flex:1;min-width:140px">
       ${cnt('미가입') ? `<button type="button" class="btn line sm" id="joinMsg">가입 안내 문구 복사</button>` : ''}</div>
     <div class="scroll"><table><tr><th>사번</th><th>이름</th><th>소속</th><th>앱</th><th></th></tr>
-      ${list.slice(0, 400).map(e => { const s = empState(e);
+      ${list.slice(0, N).map(e => { const s = empState(e);
         return `<tr><td>${esc(e.emp_no)}</td><td>${esc(e.name)}${e.is_admin ? ' <span class="badge b-sub">담당자</span>' : ''}</td><td>${esc(e.branch || '-')}</td>
         <td><span class="badge ${{ 가입: 'b-ok', 잠김: 'b-bad', 미가입: 'b-mute', '퇴직·제외': 'b-mute' }[s]}">${s}</span></td>
         <td><div class="acts">${!e.active ? '' : e.activated || e.locked ? `<button type="button" class="btn ghost sm" data-reset="${esc(e.emp_no)}" data-name="${esc(e.name)}">PIN 초기화</button>` : ''}
-          ${e.active && e.emp_no !== S.me?.emp_no ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
-    </table></div>${list.length > 400 ? `<p class="k">앞 400명만 보여요. 찾기로 좁혀 주세요.</p>` : ''}</section>
+          ${e.active && e.emp_no !== S.me?.emp_no && (e.activated || e.is_admin) ? `<button type="button" class="btn ghost sm" data-adm="${esc(e.emp_no)}" data-on="${e.is_admin ? '' : '1'}" data-name="${esc(e.name)}">${e.is_admin ? '담당자 해제' : '담당자로 지정'}</button>` : ''}</div></td></tr>`; }).join('')}
+    </table></div>${list.length > N ? `<button type="button" class="btn line sm" id="staffMore">더 보기 (${(list.length - N).toLocaleString('ko-KR')}명 남음)</button>` : ''}</section>
 </div>`;
 }
 
@@ -489,7 +494,11 @@ function render() {
   $('main').innerHTML = S.tab === 'trips' ? tripsTab() : S.tab === 'detail' ? detailTab() : S.tab === 'review' ? reviewTab() : S.tab === 'act' ? actTab() : S.tab === 'staff' ? staffTab() : S.tab === 'pay' ? payTab() : settingsTab();
 }
 async function loadEmps() { S.emps = (await api('admin.employees')).employees.filter(e => !/^T9\d{3}$/.test(e.emp_no)); }   // 자동 시험용 계정(T9xxx)은 명단에서 숨김
-async function loadTrips() { S.trips = (await api('admin.trips')).trips; }
+async function loadTrips() { S.trips = (await api('admin.trips')).trips; reviewBadge(); }
+function reviewBadge() {
+  const n = (S.trips || []).reduce((a, t) => a + ((t.counts || {})['제출'] || 0), 0), b = document.querySelector('#tabs [data-tab="review"]');
+  if (b) b.innerHTML = n ? `검토 <span class="tabn">${n.toLocaleString('ko-KR')}</span>` : '검토';
+}
 async function loadGroups() { S.groups = (await api('admin.groups')).groups || []; }
 async function loadDetail(id) { S.sel = id; S.detail = await api('admin.trip', { trip_id: id }); }
 async function reload() { await Promise.all([loadTrips(), S.sel ? loadDetail(S.sel) : null, S.tab === 'review' ? loadQueue() : null]); render(); }
@@ -511,7 +520,7 @@ function reviewTab() {
   const quick = list.filter(c => !blocking(c.flags).length && !c.late);
   return `<section class="panel"><h2>검토 · 확인 대기 ${Q.length}건</h2>
     <p class="k" style="margin:0">모든 출장의 확인 대기 청구를 모았어요. 담당자 모두가 함께 검토해요.</p>
-    <div class="qtrips"><span class="k">출장 (날짜순 · 옆으로 밀어서 찾기)</span><div class="hscroll" id="qTrips"><button type="button" class="chipb" data-qtrip="전체" aria-pressed="${TR === '전체'}">전체 ${Q.length}</button>${trips.map(([id, t]) => `<button type="button" class="chipb" data-qtrip="${esc(id)}" aria-pressed="${TR === id}">${esc(t.name)} ${Q.filter(c => c.trip_id === id).length}</button>`).join('')}</div></div>
+    <label class="field" style="max-width:520px"><span>출장 (확인 대기가 있는 출장만)</span><select class="in" id="qTripSel"><option value="전체" ${TR === '전체' ? 'selected' : ''}>전체 ${Q.length}건</option>${trips.map(([id, t]) => `<option value="${esc(id)}" ${TR === id ? 'selected' : ''}>${esc(t.name)} · ${Q.filter(c => c.trip_id === id).length}건</option>`).join('')}</select></label>
     <div class="acts"><span class="k">교통</span>${['전체', ...T_ORDER.filter(tN)].map(x => `<button type="button" class="chipb" data-qt="${x}" aria-pressed="${TF === x}">${x === '전체' ? '전체' : esc(T_NAME[x] || x)} ${x === '전체' ? base.length : tN(x)}</button>`).join('')}</div>
     <div class="acts">${list.length ? `<button type="button" class="btn sm" id="qStart">${TF === '전체' ? '' : esc(T_NAME[TF] || TF) + ' '}${list.length}건 검토 시작</button>` : ''}
       ${quick.length ? `<button type="button" class="btn line sm" id="qQuick">사진으로 빠르게 확인 (${quick.length}건)</button>` : ''}</div>
@@ -543,6 +552,9 @@ const copy = async (text, msg) => { await navigator.clipboard.writeText(text).ca
 $('tabs').onclick = async e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   S.tab = b.dataset.tab;
+  if (S.tab === 'detail' && !S.detail && S.trips.length) {
+    const t = S.trips.find(x => !x.closed) || S.trips[0]; render(); await run(() => loadDetail(t.id));
+  }
   if (S.tab === 'settings') { S.storage = null; render(); await run(loadSettings); }
   if (S.tab === 'review') { S.queue = null; render(); await run(loadQueue); }
   if (S.tab === 'act') { S.act = null; render(); await loadAct(); }
@@ -606,7 +618,8 @@ $('main').addEventListener('click', async e => {
   if (el.id === 'qStart') { const q = qShown(); if (!q.length) return; RV.queue = q.map(c => c.id); RV.quick = null; return rvLoad(q[0].id); }
   if (el.id === 'qQuick') { const ids = qShown().filter(c => !blocking(c.flags).length && !c.late).map(c => c.id); return quickOf(ids); }
   if (el.dataset.pt) { S.peopleT = el.dataset.pt; render(); return; }
-  if (el.dataset.sf) { S.staffF = el.dataset.sf; return render(); }
+  if (el.dataset.sf) { S.staffF = el.dataset.sf; S.staffN = 100; return render(); }
+  if (el.id === 'staffMore') { S.staffN = (S.staffN || 100) + 100; return render(); }
   if (el.id === 'mkTrip') return makeTrip();
   if (el.id === 'fxEdit') {
     const t = S.detail.trip, v = prompt('적용 환율 (원/달러)\n이미 낸 청구는 재제출하거나 [내용 수정]으로 고쳐야 바뀌어요.', t.abroad.fx);
@@ -709,6 +722,7 @@ $('main').addEventListener('input', e => {
   if (t.id?.startsWith('f_') && t.type !== 'checkbox') { f[t.id.slice(2)] = t.value; return; }
 });
 $('main').addEventListener('change', async e => {
+  if (e.target.id === 'qTripSel') { S.qTrip = e.target.value; return render(); }
   if (e.target.id === 'auBy' || e.target.id === 'auWhat') { S[e.target.id] = e.target.value; await loadAudit().catch(err => toast(err.message)); return render(); }
   if (e.target.id === 'ptSel') { S.peopleT = e.target.value; return render(); }
   if (e.target.id === 'detailSel') { if (!e.target.value) return; S.peopleF = '전체'; S.peopleT = '전체'; await run(() => loadDetail(e.target.value)); return render(); }
@@ -1214,7 +1228,7 @@ async function downloadZip() {
 }
 
 // ══ 지부 활동비: 지부장·대의원이 낸 청구를 검토·보완요청·지급 (출장 청구와 따로: admin.act_*) ══
-const ACT_F = [['전체', '전체'], ['제출', '확인 대기'], ['보완요청', '보완요청'], ['확인완료', '확인완료'], ['지급', '지급']];
+const ACT_F = [['전체', '전체'], ['제출', '확인 대기'], ['보완요청', '보완요청'], ['확인완료', '확인완료'], ['지급', '지급완료']];
 const AD = { c: null, busy: false, seq: 0 };   // 검토 창 (busy: 처리 요청 중)
 Object.assign(S, { actYear: Number(today().slice(0, 4)), actF: '전체', act: null, actErr: '', actSel: new Set(), actOn: '' });
 const actKind = c => (c.paid_on ? '지급' : c.status);
@@ -1224,7 +1238,7 @@ const actPicked = () => actShown().filter(c => actPayable(c) && S.actSel.has(c.i
 const actDay = at => (at ? md(new Date(new Date(at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)) : '-');   // 한국 날짜
 // 고른 연도가 아닌 활동일(지급 전이라 함께 보이는 청구)은 연도를 붙임
 const actDate = c => (c.act_date.startsWith(String(S.actYear)) ? '' : `${c.act_date.slice(0, 4)}년 `) + md(c.act_date);
-const actBadge = c => (c.paid_on ? `<span class="badge b-ok">지급 ${md(c.paid_on)}</span>` : `<span class="badge ${STATUS[c.status] || 'b-mute'}">${c.status === '제출' ? '확인 대기' : esc(c.status)}</span>`);
+const actBadge = c => (c.paid_on ? `<span class="badge b-ok">지급완료 ${md(c.paid_on)}</span>` : `<span class="badge ${STATUS[c.status] || 'b-mute'}">${c.status === '제출' ? '확인 대기' : esc(c.status)}</span>`);
 
 async function loadAct() {
   const year = S.actYear; S.actErr = '';
@@ -1249,9 +1263,9 @@ function actTab() {
   return `<section class="panel">${head}
     <div class="acts" id="actChips">${ACT_F.map(([v, l]) => `<button type="button" class="chipb" data-actf="${v}" aria-pressed="${S.actF === v}">${l} ${n(v)}</button>`).join('')}</div>
     <div class="acts"><span class="k">고른 ${sel.length}건 · ${won(sum)}원</span>
-      <button type="button" class="btn line sm" id="actBulk" ${sel.length && !AD.busy ? '' : 'disabled'}>입금 목록 엑셀</button>
+      <button type="button" class="btn line sm" id="actBulk" ${sel.length && !AD.busy ? '' : 'disabled'}>고른 건 입금 목록 엑셀</button>
       <label class="k">지급일 <input class="in" type="date" id="actOn" value="${esc(S.actOn || today())}" style="width:170px"></label>
-      <button type="button" class="btn sm" id="actPay" ${sel.length && !AD.busy ? '' : 'disabled'}>지급 처리</button></div>
+      <button type="button" class="btn sm" id="actPay" ${sel.length && !AD.busy ? '' : 'disabled'}>고른 ${sel.length}건 지급완료</button></div>
     <div class="scroll"><table id="actTable"><tr><th>${pay.length ? `<input type="checkbox" id="actAll" ${sel.length === pay.length ? 'checked' : ''} aria-label="모두 고르기">` : ''}</th><th>제출일</th><th>지부</th><th>직책</th><th>이름</th><th>활동일</th><th class="n">금액</th><th>상태</th></tr>
       ${list.map(c => `<tr class="trow" data-act="${esc(c.id)}" tabindex="0"><td class="tck">${actPayable(c) ? `<input type="checkbox" data-actsel="${esc(c.id)}" ${S.actSel.has(c.id) ? 'checked' : ''} aria-label="${esc(c.name)} 고르기">` : ''}</td>
         <td>${actDay(c.submitted_at)}</td><td>${esc(c.branch_group)}<br><span class="k">${esc(c.branch)}</span></td><td>${esc(c.role)}</td><td><b>${esc(c.name)}</b></td><td>${actDate(c)}</td><td class="n">${won(c.amount)}원</td>

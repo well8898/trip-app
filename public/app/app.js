@@ -1,9 +1,9 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300957';
-import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612300957';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300957';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612301004';
+import { ACT_ROLES, ACT_BUDGET_NOTE, ACT_MAX_ATTENDEES, ACT_PER_PERSON, actCap, branchGroup, activityCheck, parseAttendees } from './activity.js?v=202612301004';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612301004';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -681,6 +681,13 @@ function jumpBtn(msg) {
 
 // ══ 홈 · 로그인 · 완료 ══
 const deadlineOf = t => t.deadline || addDays(t.end_date, RULES.DEADLINE_DAYS);
+// 두 탭이 같이 쓰는 아래쪽: 내 정보 · 담당자 화면 · 로그아웃 · 만든 사람
+const STATUS_LABEL = { 제출: '확인 중' };   // 목록 칩과 같은 말
+const homeFoot = () => `<div class="sect">내 정보</div>
+    <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
+      ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
+      <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>
+    <p class="maker">한국승강기안전공단노동조합 <br>© 2026 제4대 집행부 총무국장 이재익. All rights reserved.</p>`;
 function homeHtml() {
   const due = t => { const n = Math.ceil((new Date(deadlineOf(t)) - new Date(today())) / 864e5); return n < 0 ? '마감일 지남' : n === 0 ? '오늘 마감' : `마감 D-${n}`; };
   // 할 일 먼저: 보완요청 → 미제출(마감 가까운 순) → 나머지(최근 출장 순)
@@ -709,18 +716,14 @@ function homeHtml() {
   const checking = list.filter(t => rank(t) === 2 && t.claim?.status === '제출' && !t.closed);
   const past = list.filter(t => rank(t) === 2 && !checking.includes(t));
   const sect = (title, arr) => arr.length ? `<div class="sect">${title}</div>${arr.map(card).join('')}` : '';
-  return `<div class="homehd"><h1>내 출장</h1>${todo ? `<span class="cnt">할 일 ${todo}건</span>` : ''}</div><p class="sub">${esc(S.me.name)} 님</p>
+  return `<div class="homehd"><h1>내 출장</h1>${todo ? `<span class="cnt">할 일 ${todo}건</span>` : ''}</div><p class="sub">${esc(S.me.name)} 님 · 새 출장 건은 담당자가 열어 드려요</p>
     ${list.length ? '' : '<div class="note">아직 대상자로 들어간 출장이 없어요. 담당자가 출장을 만들면 여기에 보여요.</div>'}
     ${sect('고쳐서 다시 내야 해요', fixes)}
     ${sect('청구해야 해요', notyet)}
     ${sect('확인 중', checking)}
     ${past.length ? `<div class="sect">지난 출장</div>${past.slice(0, S.morePast ? past.length : 5).map(card).join('')}
       ${past.length > 5 && !S.morePast ? `<button type="button" class="btn line sm" id="morePast">지난 출장 더 보기 (${past.length - 5}건)</button>` : ''}` : ''}
-    <div class="sect">내 정보</div>
-    <div class="group"><button type="button" class="gl" id="editMe"><span>${esc(S.me.branch || '소속 없음')} · ${esc(S.me.bank || '')} ${esc((S.me.account || '').slice(0, 6))}…</span><span class="st due">수정 ›</span></button>
-      ${S.me.is_admin ? '<a class="gl" href="../admin/" style="text-decoration:none"><span>담당자 화면</span><span class="st">›</span></a>' : ''}
-      <button type="button" class="gl" id="logout"><span>로그아웃</span><span class="st">›</span></button></div>
-    <p class="maker">한국승강기안전공단노동조합<br>© 2026 제4대 집행부 총무국장 이재익. All rights reserved.</p>`;
+    ${homeFoot()}`;
 }
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -728,8 +731,9 @@ const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x
 function tripHtml(t, view) {
   const c = view.claim;
   return `<h2>${esc(t.purpose)}</h2><p class="sub">${md(t.start_date)}${t.end_date !== t.start_date ? ' ~ ' + md(t.end_date) : ''} · ${esc(t.destination)}</p>
-    <div class="sum"><div class="l"><span>상태</span><b>${esc(c.status)}</b></div><div class="l"><span>청구금액</span><b>${won(c.totals.total)}</b></div>
-      <div class="l"><span>제출</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</b></div></div>
+    <div class="sum"><div class="l"><span>상태</span><b>${esc(STATUS_LABEL[c.status] || c.status)}</b></div><div class="l"><span>청구금액</span><b>${won(c.totals.total)}</b></div>
+      ${[['운임', 'fare'], ['일비', 'daily'], ['식비', 'meal'], ['숙박비', 'lodging'], ['그 밖의 비용', 'etc']].filter(([, k]) => c.totals[k]).map(([l, k]) => `<div class="l sm"><span>· ${l}</span><b>${won(c.totals[k])}</b></div>`).join('')}
+      <div class="l"><span>제출 시각</span><b>${new Date(c.submitted_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</b></div></div>
     ${c.status === '보완요청' ? `<div class="note bad"><b>보완요청</b><br>${esc(c.fix_memo)}</div>` : ''}
     ${String(c.notes || '').split('\n').filter(l => l.startsWith('담당자 수정')).map(l => `<div class="note warn">${esc(l)}</div>`).join('')}
     ${view.pdf ? `<button type="button" class="btn line" id="savePdf">청구서 PDF 받기</button>` : ''}
@@ -751,7 +755,7 @@ function loginHtml() {
   const L = S.login;
   const err = L.err ? `<div class="note bad" role="alert">${esc(L.err)}</div>` : '';
   if (L.mode === 'first') return `<h2>처음 사용하시나요?</h2><p class="sub">사번과 이름을 확인하고 숫자 6자리 PIN을 만들어요.</p>
-    <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
+    <label class="field"><span>사번</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" placeholder="사번 8자리 입력" value="${esc(L.emp)}"></label>
     <label class="field"><span>이름</span><input class="in" id="l_name" value="${esc(L.name)}"></label>
     ${PRIVACY}
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>
@@ -760,7 +764,7 @@ function loginHtml() {
     <button type="button" class="fix" id="toLogin" style="align-self:center">이미 가입했어요 (로그인)</button>`;
   if (L.mode === 'newpin' || L.mode === 'newpin2') return `<h2>${L.mode === 'newpin' ? '새 PIN 6자리를 눌러 주세요' : 'PIN을 한 번 더 눌러 주세요'}</h2>
     <p class="sub">같은 숫자(111111)나 연속된 숫자(123456)는 쓸 수 없어요.</p>${pinDots(L.pin.length)}${err}${keypad()}
-    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>
+    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 <b>총무국장 이재익(055-751-0736)</b>에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>
     <button type="button" class="fix" id="toFirst" style="align-self:center">처음으로</button>`;
   if (L.mode === 'consent') return `<h2>개인정보 수집·이용 동의</h2><p class="sub">계속 쓰려면 동의가 필요해요.</p>${PRIVACY}
     <label class="agree"><input type="checkbox" id="l_agree" ${L.agree ? 'checked' : ''}><span>개인정보 수집·이용에 동의해요 (필수)</span></label>${err}
@@ -768,12 +772,12 @@ function loginHtml() {
   // 사번 입력 → PIN 키패드
   if (!L.empOk) return `<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="한국승강기안전공단노동조합" class="brand"></picture><h2>출장 여비 청구</h2>
     <button type="button" class="firstcard" id="toFirst"><span class="fc-t">처음 사용하시나요? <b>가입하기</b></span><span class="fc-s">앱을 처음 쓰면 여기를 눌러 사번·이름을 확인하고 PIN 6자리를 만들어요.</span><span class="fc-go" aria-hidden="true">›</span></button>
-    <label class="field"><span>이미 가입했다면 사번으로 로그인</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" value="${esc(L.emp)}"></label>
+    <label class="field"><span>이미 가입했다면 사번으로 로그인</span><input class="in" id="l_emp" inputmode="numeric" autocomplete="username" placeholder="사번 8자리 입력" value="${esc(L.emp)}"></label>
     ${err}<button type="button" class="btn" id="toPinLogin">다음</button>
-    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
+    <p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 <b>총무국장 이재익(055-751-0736)</b>에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
   return `<h2>PIN 6자리를 눌러 주세요</h2><p class="sub">사번 ${esc(L.emp)} <button type="button" class="fix" id="changeEmp">다른 사번</button></p>
     ${pinDots(L.pin.length)}${err}${L.busy ? '<div class="spin" role="status" aria-label="로그인 중"></div>' : keypad()}
-    <p class="hint">5번 틀리면 잠겨요.</p><p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 담당자에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
+    <p class="hint">5번 틀리면 잠겨요.</p><p class="pinnote">🔒 PIN은 담당자도 알 수 없고, 입력한 숫자 그대로 저장되지 않아요. 잊어버리면 <b>총무국장 이재익(055-751-0736)</b>에게 PIN 초기화를 요청해 새로 만들면 돼요.</p>`;
 }
 
 // ══ 지부 활동비 (출장 청구와 따로: 탭 · 목록 · 차례 입력 · 보기) ══
@@ -830,7 +834,8 @@ function actHomeHtml() {
     <button type="button" class="btn" id="actNew">새 활동비 청구</button>
     ${S.actErr ? `<div class="note bad" role="alert">${esc(S.actErr)}</div><button type="button" class="btn line sm" id="actRetry">다시 불러오기</button>`
       : !S.acts ? '<div class="spin" role="status" aria-label="불러오는 중"></div>'
-      : S.acts.length ? `<div class="sect">내 활동비 청구</div>${S.acts.map(card).join('')}` : '<div class="note">아직 낸 활동비 청구가 없어요. [새 활동비 청구]를 눌러 청구해 주세요.</div>'}`;
+      : S.acts.length ? `<div class="sect">내 활동비 청구</div>${S.acts.map(card).join('')}` : '<div class="note">아직 낸 활동비 청구가 없어요. [새 활동비 청구]를 눌러 청구해 주세요.</div>'}
+    ${homeFoot()}`;
 }
 function actGoHome() { S.view = 'home'; S.tab = 'act'; S.a = null; S.savedAt = 0; S.acts = undefined; render(); scrollTop(); }
 
