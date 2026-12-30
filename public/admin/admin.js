@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300549';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300549';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300602';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300602';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -42,7 +42,7 @@ const carWait = cl => (cl.flags || []).includes('자가용 실비 · 사유 판�
 // 자가용: 직원이 적은 사유 + 구간별 실비 vs 서버가 찾은 같은 구간 열차·버스 요금 (직원에게는 안 보임)
 const carRows = cl => (cl.rows || []).map((r, i) => ({ r, i })).filter(({ r }) => r.transport === '자차' && r.km > 0 && r.carFare != null);
 const BASE_KO = { KTX: '열차', 버스: '버스', 없음: '대중교통 없음', 담당자: '담당자 입력', 직원: '직원 입력' };
-const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
+const CAR_RAIL = '자가용 승용차를 이용하여 공무로 출장하는 경우';
 function carBox(cl, name) {
   const self = cl.fare_reason === CAR_RAIL;   // 사유 없음: 직원이 대중교통 요금으로 청구 (담당자는 요금만 확인)
   const cr = carRows(cl); if (!cr.length || !(self || /^[1-5]\./.test(String(cl.fare_reason || '')))) return '';
@@ -54,7 +54,7 @@ function carBox(cl, name) {
   const cell = ({ r, i }) => r.baseKind ? `${r.baseKind === '없음' ? '대중교통 없음' : won(r.baseFare) + '원'}<br><span class="k">${esc(r.baseInfo || BASE_KO[r.baseKind] || '')}</span>`
     : `<span class="badge b-due">못 찾음</span>${open ? ` <input class="in r" data-cfare="${i}" inputmode="numeric" placeholder="요금 직접 입력" style="width:120px;padding:4px 8px;font-size:13.5px">` : ''}`;
   return `<div class="carcmp2"><b style="font-size:15.5px">자가용 이용 사유${!cur && open ? ' · 판단 필요' : ''}</b>
-    <div><b>${esc(self ? '해당 사유 없음 — 직원이 대중교통 요금으로 청구' : cl.fare_reason)}</b></div>
+    <div><b>${esc(self ? cl.fare_reason + ' — 직원이 철도·버스 운임으로 청구' : cl.fare_reason)}</b></div>
     ${self ? '<div class="said">직원이 넣은 요금이 같은 날 같은 구간 KTX·기차(일반실)나 버스 요금과 맞는지 확인해 주세요. 자동 조회 요금이 더 적으면 그 금액으로 계산됐어요.</div>' : `<div class="said">직원이 적은 내용: “${esc(cl.fare_reason_detail || '(없음)')}”</div>`}
     <div class="scroll"><table><tr><th>구간</th><th class="n">자가용 실비</th><th class="n">같은 구간 대중교통 (자동 조회)</th></tr>
     ${cr.map(x => `<tr><td>${md(x.r.date)} ${esc(x.r.origin)} → ${esc(x.r.destination)}</td><td class="n">${won(x.r.carFare)}원</td><td class="n">${cell(x)}</td></tr>`).join('')}

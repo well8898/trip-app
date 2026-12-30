@@ -1,8 +1,8 @@
 // 출장 여비 청구 — 직원 앱 (한 화면에 한 가지씩)
 // 서버: Supabase (로그인·사진 보관·api 함수). 금액은 화면에서 미리 보여 주고, 제출하면 서버가 같은 규칙으로 다시 계산
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300549';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300549';
+import { RULES, INNER, INNER_HOURS, APP_CATEGORIES, TRANSPORTS, CAR, NO_FARE, RECEIPT_TRANSPORTS, ROADS, LODGING_TYPES, ABROAD, computeAbroad, computeRows, isMove, categoryCheck, lodgingTypeOf, CAR_RAIL, carReasonCheck, dayBefore } from './rules.js?v=202612300602';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612300602';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -441,7 +441,7 @@ function claimScreens() {
           · 출장 운임은 <b>철도운임이 원칙</b>이에요. 철도가 없으면 버스운임이에요.<br>
           · 자가용 이용 사유가 인정되지 않으면 <b>같은 구간 열차 요금(KTX가 다니면 KTX 일반실)이나 버스 요금</b>으로 지급해요. 자가용 실비가 더 적으면 실비로 지급해요.</div>
           <div class="field" id="carReason"><span>자가용 이용 사유 (필수)</span>
-          ${ch('fareReason', [...CAR_REASONS.map(r => [r]), [CAR_RAIL, '해당 사유 없음 — 대중교통 요금으로 청구', '위 사유에 해당하지 않으면 골라 주세요. 같은 구간 KTX·기차나 버스 요금을 직접 넣어요']], '', f.fareReason)}</div>
+          ${ch('fareReason', [...CAR_REASONS.map(r => [r]), [CAR_RAIL, CAR_RAIL, '철도운임(철도가 없으면 버스운임)으로 청구해요 · 같은 구간 운임을 직접 넣어요']], '', f.fareReason)}</div>
           ${/^[1-5]\./.test(f.fareReason) ? `<label class="field"><span>구체적인 사유 (필수 · 담당자가 보고 판단해요)</span><input class="in" id="fareReasonDetail" maxlength="200" value="${esc(f.fareReasonDetail || '')}" placeholder="예: 근무지 또는 출장지 근처에 기차역 및 버스터미널이 없어 부득이하게 자가용을 이용함"></label>` : ''}` : ''}` },
     ...mv.flatMap(([l, i]) => l.transport === CAR
       ? (carIdx(f)[0] === i ? [{ id: 'car', t: '운임·증빙', ok: () => !carWhy(f), why: () => carWhy(f), body: () => carScreen(f) }] : [])
@@ -488,7 +488,7 @@ const carRoad = f => { const c = carIdx(f).map(i => f.legs[i].road); return c.le
 const carAll = f => { const c = carIdx(f); return c.length > 1 && c.slice(1).every(i => f.legs[i].proofWith === c[0]); };
 function carWhy(f) {
   const c = carIdx(f), road = carRoad(f);
-  for (const i of c) { const l = f.legs[i]; if (!(num(l.km) > 0)) return `${carTag(f, i)} 실제 이동거리를 넣어 주세요`; if (f.fareReason === CAR_RAIL && !(num(l.userBase) > 0)) return `${carTag(f, i)} 같은 구간 KTX·기차나 버스 요금을 넣어 주세요`; if (proofNeeded(l) && !l.proof) return `${carTag(f, i)} 경로 증빙(네비·지도 캡처)을 올려 주세요`; }
+  for (const i of c) { const l = f.legs[i]; if (!(num(l.km) > 0)) return `${carTag(f, i)} 실제 이동거리를 넣어 주세요`; if (f.fareReason === CAR_RAIL && !(num(l.userBase) > 0)) return `${carTag(f, i)} 같은 구간 철도운임이나 버스운임을 넣어 주세요`; if (proofNeeded(l) && !l.proof) return `${carTag(f, i)} 경로 증빙(네비·지도 캡처)을 올려 주세요`; }
   if (!ROADS.includes(road)) return '증빙 방법을 골라 주세요';
   if (road === '고속도로') { const miss = c.filter(i => !f.legs[i].receipts.length && !sharedOk(f.legs[i])); if (miss.length) return miss.map(i => carTag(f, i)).join('·') + ' 하이패스 내역을 올려 주세요'; }
   if (road === '국도' && !c.some(i => f.legs[i].receipts.length)) return '주유 영수증(카드전표·현금영수증)을 올려 주세요';
@@ -502,7 +502,7 @@ function carScreen(f) {
       ${ch('kmok' + i, [['맞아요', '이 거리로 청구'], ['달라요', '실제 거리 입력']], 'two', l.routeErr || l.kmEdited ? '달라요' : '맞아요')}
       ${l.routeErr || l.kmEdited ? `<label class="field"><span>${carTag(f, i)} 실제 이동거리 (km)</span><input class="in r" data-lkm="${i}" inputmode="decimal" value="${esc(l.km || '')}"></label>` : ''}
       ${proofNeeded(l) ? `<div class="field"><span>${carTag(f, i)} 경로 증빙 (네비·지도 캡처)</span>${l.proof ? thumbs([l.proof], 'proof' + i) : photoBtn('경로 캡처 올리기', `data-proof="${i}"`, false, false)}</div>` : ''}
-      ${f.fareReason === CAR_RAIL ? `<label class="field"><span>${carTag(f, i)} 같은 구간 KTX·기차 또는 버스 요금 (편도, 원)</span><input class="in r" data-ubase="${i}" inputmode="numeric" value="${esc(l.userBase || '')}" placeholder="예: 31,200"></label>` : ''}`; };
+      ${f.fareReason === CAR_RAIL ? `<label class="field"><span>${carTag(f, i)} 같은 구간 철도운임 (철도가 없으면 버스운임, 편도, 원)</span><input class="in r" data-ubase="${i}" inputmode="numeric" value="${esc(l.userBase || '')}" placeholder="예: 31,200"></label>` : ''}`; };
   const slot = i => { const l = f.legs[i], sh = sharedOk(l);
     return `<div class="field"><span>${carTag(f, i)} · ${md(l.date)} ${esc(l.origin)} → ${esc(l.destination)}</span>${sh ? '<div class="note ok">앞 사진에 함께 있어요</div>' : thumbs(l.receipts, 'rc' + i) + photoBtn(carTag(f, i) + ' 하이패스 내역 올리기', `data-rc="${i}"`, l.receipts.length > 0)}</div>`; };
   const st = c.map(i => { const ok = f.legs[i].receipts.length || sharedOk(f.legs[i]); return `<span class="${ok ? 's-ok' : 's-no'}">${carTag(f, i)} ${ok ? '✓' : '영수증 필요'}</span>`; }).join('');
@@ -518,7 +518,7 @@ function carScreen(f) {
       <div class="field"><span>주유 영수증</span>${thumbs(f.legs[i0].receipts, 'rc' + i0)}${photoBtn('주유 영수증 올리기', `data-rc="${i0}"`, f.legs[i0].receipts.length > 0)}</div>
       <p class="hint" style="text-align:left">고속도로를 일부만 탔다면 하이패스 증빙을 고르고 왕복 내역을 올리거나, 주유 증빙으로 내면 돼요.</p>` : ''}
     ${road ? `<label class="field"><span>통행료·주차비 합계 (원, 없으면 비워 두세요 · 적으면 그 영수증도 함께 올려 주세요)</span><input class="in r" data-letc="${i0}" inputmode="numeric" value="${esc(f.legs[i0].etc)}"></label>` : ''}
-    ${f.fareReason === CAR_RAIL ? `<div class="note info"><b>대중교통 요금으로 청구해요.</b> 코레일·버스 예매 앱에서 같은 날 같은 구간 요금(KTX는 일반실)을 확인해 넣어 주세요. 넣은 요금과 자가용 유류비 중 <b>적은 금액</b>을 지급하고, 담당자가 요금을 확인해요.</div>`
+    ${f.fareReason === CAR_RAIL ? `<div class="note info"><b>철도·버스 운임으로 청구해요.</b> 코레일·버스 예매 앱에서 같은 날 같은 구간 운임(KTX는 일반실)을 확인해 넣어 주세요. 넣은 운임과 자가용 유류비 중 <b>적은 금액</b>을 지급하고, 담당자가 운임을 확인해요.</div>`
       : `<div class="note">자가용 운임은 <b>담당자가 사유를 확인한 뒤</b> 자가용 실비 또는 같은 구간 열차·버스 요금으로 정해요. 화면의 금액은 실비 기준 예상 금액이에요.</div>`}`;
 }
 function legScreen(l, i) {

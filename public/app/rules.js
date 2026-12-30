@@ -60,7 +60,7 @@ export const ROAD_LABEL = { 고속도로: '하이패스(고속도로) 증빙', �
 // 자가용 운임: 철도운임이 원칙, 철도를 이용할 수 없으면 버스운임 (여비규정 별표1 비고4)
 //  사유 없음 → 같은 구간 KTX(또는 버스) 요금과 자가용 실비 중 적은 금액
 //  사유 1~5 → 담당자가 인정하면 자가용 실비, 인정하지 않으면 철도·버스 요금
-export const CAR_RAIL = '사유 없음 (철도·버스 요금으로 청구)';
+export const CAR_RAIL = '자가용 승용차를 이용하여 공무로 출장하는 경우';   // 이 경우만 철도·버스 운임을 직원이 넣어 청구
 export const BASE_KINDS = ['KTX', '버스', '없음', '담당자', '직원'];   // 직원 = 사유 없음으로 직원이 넣은 대중교통 요금      // 같은 구간 기준 교통 (없음 = 대중교통 없음·경로가 매우 복잡, 사유 1번·2번만)
 export const FARE_REASONS = [
   '대중교통 이용', '도보', CAR_RAIL,
@@ -297,10 +297,10 @@ export function carReasonCheck(rows, reason, detail) {
   reason = String(reason || '');
   if (reason === CAR_RAIL) {   // 사유 없음: 같은 구간 대중교통 요금으로 청구
     const miss = cars.find(r => !r.baseKind || (r.baseKind !== '없음' && !(r.baseFare > 0)));
-    if (miss) throw new Error(miss.no + '번째 구간: 같은 구간 KTX·기차나 버스 요금(편도)을 넣어 주세요.');
+    if (miss) throw new Error(miss.no + '번째 구간: 같은 구간 철도운임이나 버스운임(편도)을 넣어 주세요.');
     return;
   }
-  if (!/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유를 고르세요. 해당하는 사유가 없으면 [해당 사유 없음]을 골라 대중교통 요금으로 청구해 주세요.');
+  if (!/^[1-5]\./.test(reason)) throw new Error('자가용 이용 사유를 고르세요. 1~5번에 해당하지 않으면 [자가용 승용차를 이용하여 공무로 출장하는 경우]를 골라 철도·버스 운임으로 청구해 주세요.');
   if (String(detail || '').trim().length < 5) throw new Error('자가용 이용 사유를 구체적으로 적어 주세요. (담당자가 보고 실비 지급 여부를 판단해요)');
 }
 // 담당자 판단에 따라 자가용 구간 운임 다시 계산 (decision: 'actual' 실비 인정, 'rail' 철도·버스 요금)
