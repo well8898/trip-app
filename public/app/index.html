@@ -290,6 +290,16 @@ textarea.in{resize:vertical;line-height:1.55}
 input.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
 label:has(>input.sr){position:relative}
 label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outline-offset:2px}
+
+/* 참석자 명단 표 */
+.att{border:1px solid var(--line,#d9d9e3);border-radius:12px;overflow:hidden;margin:4px 0 8px}
+.att .atth,.att .attr{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;align-items:center;padding:6px 8px}
+.att.view .atth,.att.view .attr{grid-template-columns:1fr 1fr;padding:10px 12px}
+.att .atth{background:var(--soft,#eef0fb);font-weight:700;font-size:14px}
+.att .attr+.attr,.att .atth+.attr{border-top:1px solid var(--line,#d9d9e3)}
+.att .attr .in{min-width:0;margin:0}
+.att .attx{width:40px;height:40px;border:0;background:none;color:var(--mute,#6b6b7b);font-size:16px;border-radius:10px;cursor:pointer}
+.att .attx:active{transform:scale(.95)}
 </style>
 </head>
 <body>
@@ -302,6 +312,6 @@ label:has(>input.sr:focus-visible){outline:3px solid var(--focus,#2b6cb0);outlin
   <div class="foot" id="foot" hidden><div class="info" id="info" hidden></div><button type="button" class="btn" id="next">다음</button><div class="hint" id="hint" role="status"></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=202612300800"></script>
+<script type="module" src="app.js?v=202612300927"></script>
 </body>
 </html>

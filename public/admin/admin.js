@@ -1,7 +1,7 @@
 // 출장 여비 — 담당자 화면: 출장 만들기(명단 붙여넣기·지난 출장 복사), 제출 현황·처리, 직원 명단, 유류대
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300800';
-import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300800';
+import { SUPABASE_URL, SUPABASE_KEY } from '../app/config.js?v=202612300927';
+import { RULES, TRANSPORTS, LODGING_TYPES, ABROAD, isMove } from '../app/rules.js?v=202612300927';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'trip-auth' } });   // 직원 앱과 같은 로그인
 const FN = SUPABASE_URL + '/functions/v1/api';
@@ -1208,6 +1208,8 @@ async function loadAct() {
     S.actSel = new Set([...S.actSel].filter(id => ok.has(id)));
   } catch (e) { if (year === S.actYear) { S.act = null; S.actErr = e.message; toast(e.message); } }
 }
+// 참석자 명단: 한 줄에 "직책 | 성명" (activity.js parseAttendees와 같은 규칙)
+const actAtt = t => String(t || '').split('\n').map(l => { const i = l.indexOf('|'); return i < 0 ? null : { title: l.slice(0, i).trim(), name: l.slice(i + 1).trim() }; }).filter(r => r && r.title && r.name);
 function actTab() {
   const list = actShown(), now = Number(today().slice(0, 4)), off = AD.busy ? 'disabled' : '';
   const years = Array.from({ length: 4 }, (_, i) => now - i);
@@ -1246,9 +1248,10 @@ function actDialogHtml() {
       <div class="rcard">
         <table>${field('소속', esc(c.branch))}${field('지부', esc(c.branch_group))}${field('직위', esc(c.role))}${field('성명', esc(c.name))}
           ${field('활동 일시', `${actDate(c)} ${esc(c.act_time || '')}`)}${field('장소', esc(c.place))}${field('참석 인원 (조합원만)', `${won(c.people)}명`)}${field('사용 금액', `${won(c.amount)}원`)}
-          ${field('계좌', `${esc(c.bank)} ${esc(c.account)} · ${esc(c.holder)}`)}</table>
+          ${field('계좌', `${esc(c.bank)} ${esc(c.account)} · ${esc(c.holder)}${c.holder !== c.name ? ' <b class="bad">(예금주 다름)</b>' : ''}`)}</table>
         <h3>지부활동 내용</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.content)}</div>
-        ${c.typed ? `<h3>타이핑 기록</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.typed)}</div>` : ''}
+        ${actAtt(c.typed).length ? `<h3>참석자 명단 (${actAtt(c.typed).length}명)</h3><table><tr><th>직책</th><th>성명</th></tr>${actAtt(c.typed).map(r => `<tr><td>${esc(r.title)}</td><td>${esc(r.name)}</td></tr>`).join('')}</table>`
+          : c.typed ? `<h3>타이핑 기록</h3><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.typed)}</div>` : ''}
         ${c.fix_memo ? `<div class="note bad">보완요청: ${esc(c.fix_memo)}</div>` : ''}
         <details class="k"><summary>처리 기록</summary>${(c.history || []).map(h => `${new Date(h.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${esc(h.what)}`).join('<br>')}</details>
       </div>
